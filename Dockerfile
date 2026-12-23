@@ -1,4 +1,4 @@
-FROM node:22-slim
+FROM node:26-slim
 WORKDIR /app
 COPY package.json server.mjs worker.mjs grade.mjs schematic.js eecircuit-engine.js LICENSE-eecircuit-engine.txt ./
 ENV HOST=0.0.0.0 PORT=8095
