@@ -1,0 +1,17 @@
+services:
+  ngspice-runner:
+    build: .
+    restart: unless-stopped
+    environment:
+      NGSPICE_SECRET: ${NGSPICE_SECRET:?put NGSPICE_SECRET=... in the file .env}
+    networks: [moodle]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1500m
+    pids_limit: 200
+    # No ports: only containers on the same network can reach it.
+networks:
+  moodle:
+    external: true
+    name: ${MOODLE_NETWORK:?put MOODLE_NETWORK=... in the file .env}

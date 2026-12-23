@@ -1,0 +1,18 @@
+[Unit]
+Description=ngspice grading service for Moodle
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/ngspice-runner
+EnvironmentFile=/etc/ngspice-runner.env
+ExecStart=/usr/bin/node server.mjs
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=1500M
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
