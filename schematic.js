@@ -5,7 +5,8 @@
  * Circuits as drawings: reading and writing them, finding the nodes and writing the SPICE netlist. No page code here.
  *
  * A drawing is text, one item per line, with grid coordinates:
- *   part TYPE NAME X Y TURN VALUE     TURN is 0 to 3 quarter turns, followed by m when mirrored
+ *   part TYPE NAME X Y TURN VALUE     TURN is 0 to 3 quarter turns, followed by m when mirrored.
+ *                                     VALUE can end in | and model values: 200 | IS=1e-14 VAF=100
  *   wire X1 Y1 X2 Y2 h|v              h: horizontal first, v: vertical first
  *   .tran 10u 5m                      the analysis
  *
@@ -49,6 +50,49 @@ define([], function() {
             path: 'M-40 0H-12M-12 -12V12M-6 -16V16M-6 -12H20V-40M-6 12H20V40', fill: 'M-4 12L5 8V16Z'},
         OPAMP: {prefix: 'XU', value: '15', pins: [[-3, 1], [-3, -1], [3, 0]], box: [-1.9, -1.9, 1.4, 1.9],
             path: 'M-40 -40V40L40 0ZM-60 -20H-40M-60 20H-40M40 0H60M-34 -20H-24M-34 20H-24M-29 15V25'},
+    };
+
+    // Model values used when a part has none of its own, and what else can be set.
+    const MODELS = {
+        R: {preset: '', example: 'TC1=0.001 TC2=0'},
+        C: {preset: '', example: 'IC=2'},
+        L: {preset: '', example: 'IC=1m'},
+        D: {preset: 'IS=1e-14 N=1 RS=0.5', example: 'IS=2.5n N=1.75 RS=0.6 CJO=4p TT=20n BV=100'},
+        LED: {preset: 'IS=1e-19 N=1.8 RS=2', example: 'IS=1e-22 N=2 RS=5 CJO=20p'},
+        ZENER: {preset: 'IS=1e-14 N=1 RS=1 IBV=5m', example: 'RS=5 IBV=1m CJO=100p'},
+        NPN: {preset: 'IS=1e-14 VAF=100', example: 'IS=1e-14 VAF=75 IKF=0.3 RB=10 CJE=25p CJC=8p TF=0.4n'},
+        PNP: {preset: 'IS=1e-14 VAF=100', example: 'IS=1e-14 VAF=75 IKF=0.3 RB=10 CJE=25p CJC=8p TF=0.4n'},
+        NMOS: {preset: 'VTO=1 KP=2m', example: 'VTO=1 KP=100u W=10u L=1u LAMBDA=0.02 CGSO=1n'},
+        PMOS: {preset: 'VTO=-1 KP=2m', example: 'VTO=-1 KP=40u W=20u L=1u LAMBDA=0.02 CGSO=1n'},
+        OPAMP: {preset: 'GAIN=1e5', example: 'GAIN=2e5 GBW=1meg SR=5e5 RIN=2meg ROUT=75 VOS=1m'},
+    };
+
+    // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model.
+    const split = (part) => {
+        const [value, ...model] = part.value.split('|');
+        return part.type.endsWith('MOS') ? {value: '', model: part.value.replace('|', ' ').trim()} :
+            {value: value.trim(), model: model.join(' ').trim()};
+    };
+
+    const join = (part, value, model) => {
+        const m = model.replace(/(\d),(\d)/g, '$1.$2').replace(/[\u00b5\u03bc]/g, 'u').replace(/\s*=\s*/g, '=').replace(/[\s,;|]+/g, ' ').trim();
+        if (part.type.endsWith('MOS')) {
+            return m || MODELS[part.type].preset;
+        }
+        return !m || MODELS[part.type] && m === MODELS[part.type].preset ? value : `${value} | ${m}`.trim();
+    };
+
+    // Reads NAME=NUMBER pairs into an object with upper case names. Null when there is anything else.
+    const readModel = (text) => {
+        const values = {};
+        const good = text.split(/\s+/).filter((w) => w).every((w) => {
+            const m = /^([a-z]\w*)=([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*)$/i.exec(w);
+            if (m) {
+                values[m[1].toUpperCase()] = m[2];
+            }
+            return m;
+        });
+        return good ? values : null;
     };
 
     // A SPICE number: 10u, 4.7k, 1meg.
@@ -230,10 +274,10 @@ define([], function() {
             }
             return k;
         };
-        const join = (p, q) => {
+        const connect = (p, q) => {
             parent[find(String(p))] = find(String(q));
         };
-        circuit.wires.forEach((w) => join(w.a, w.b));
+        circuit.wires.forEach((w) => connect(w.a, w.b));
         const names = {};
         const labelName = (value) => {
             const name = value.trim().replace(/[^A-Za-z0-9_]/g, '_').toLowerCase();
@@ -243,7 +287,7 @@ define([], function() {
             pinsOf(part).forEach((p) => find(String(p)));
             const name = part.type === 'GND' ? '0' : part.type === 'LABEL' ? labelName(part.value) : '';
             if (name) {
-                join(pinsOf(part)[0], 'name ' + name);
+                connect(pinsOf(part)[0], 'name ' + name);
             }
         });
         const labels = circuit.parts.filter((p) => p.type === 'LABEL').map((p) => labelName(p.value)).filter((n) => n);
@@ -264,14 +308,38 @@ define([], function() {
         return {name, labels};
     };
 
-    const MODELS = {
-        D: () => ['DSILICON', 'D(IS=1e-14 N=1 RS=0.5)'],
-        LED: () => ['DLED', 'D(IS=1e-19 N=1.8 RS=2)'],
-        ZENER: (p) => [`DZ_${p.name}`, `D(IS=1e-14 N=1 RS=1 BV=${cleanNumber(p.value)} IBV=5m)`],
-        NPN: (p) => [`QN_${p.name}`, `NPN(IS=1e-14 BF=${cleanNumber(p.value)} VAF=100)`],
-        PNP: (p) => [`QP_${p.name}`, `PNP(IS=1e-14 BF=${cleanNumber(p.value)} VAF=100)`],
-        NMOS: (p) => [`MN_${p.name}`, `NMOS(${p.value} LAMBDA=0.01)`],
-        PMOS: (p) => [`MP_${p.name}`, `PMOS(${p.value} LAMBDA=0.01)`],
+    // Writes the .model line of a semiconductor. extra: values from other fields, unless the model sets them.
+    const modelLine = (part, model, extra) => {
+        const kind = {D: 'D', LED: 'D', ZENER: 'D'}[part.type] || part.type;
+        const values = Object.assign({}, extra, model);
+        return `${kind}(${Object.keys(values).map((k) => `${k}=${values[k]}`).join(' ')})`;
+    };
+
+    // An op-amp as a subcircuit. Without GBW it is fast and only limited in voltage. With GBW it has one pole and a slew rate.
+    const opampLines = (name, limit, model) => {
+        const get = (key, preset) => (model[key] === undefined ? preset : spiceNumber(model[key]));
+        const [gain, offset, rout] = [get('GAIN', 1e5), get('VOS', 0) + 1e-5, get('ROUT', 0)];
+        const input = `(V(plus)-V(minus)+${offset})`;
+        const lines = [`.subckt ${name} plus minus out`];
+        if (model.RIN !== undefined) {
+            lines.push(`RIN plus minus ${get('RIN')}`);
+        }
+        if (model.GBW !== undefined) {
+            const speed = 2 * Math.PI * get('GBW');
+            const slew = get('SR', speed * limit * 10);
+            lines.push(`B1 0 y I=${slew * 1e-9}*tanh(${speed / slew}*${input})`, 'C1 y 0 1n', `R1 y 0 ${gain / speed / 1e-9}`,
+                'D1 y high CLAMP', `V1 high 0 ${limit}`, 'D2 low y CLAMP', `V2 low 0 ${-limit}`, '.model CLAMP D(IS=1e-12 N=0.05)');
+        } else {
+            // tanh bends well below the limit, which matters only when the gain is low: then a sharper corner is used.
+            const x = `${gain}*${input}/${limit}`;
+            const output = gain < 1e4 ? `${gain}*${input}/(1+abs(${x})^20)^0.05` : `${limit}*tanh(${x})`;
+            lines.push(`B1 x 0 V=${output}`, 'R1 x y 1', 'C1 y 0 10n');
+        }
+        lines.push(`E1 ${rout > 0 ? 'z' : 'out'} 0 y 0 1`);
+        if (rout > 0) {
+            lines.push(`ROUT z out ${rout}`);
+        }
+        return lines.concat('.ends');
     };
 
     // Returns {netlist, problems}. A problem is [text key, part name].
@@ -291,7 +359,6 @@ define([], function() {
         }
         const lines = [];
         const models = {};
-        const opamps = {};
         const seen = new Set();
         real.forEach((p) => {
             // A drawing sent to a server can be forged: a resistor called V9 would be a source in SPICE.
@@ -304,32 +371,47 @@ define([], function() {
             if (n.some((node) => node !== '0' && pinCount[node] < 2 && !nodes.labels.includes(node))) {
                 problems.push(['openpin', p.name]);
             }
-            const number = cleanNumber(p.value);
+            const {value, model: modelText} = split(p);
+            const number = cleanNumber(value);
+            const model = readModel(modelText || (MODELS[p.type] ? MODELS[p.type].preset : ''));
+            if (!model) {
+                problems.push(['badmodel', p.name]);
+                return;
+            }
             const plain = /^\d*\.?\d*(e[+-]?\d+)?[a-z]*$/i.test(number) && spiceNumber(number) > 0;
             const text = /^[\w\s().,=+-]*$/.test(p.value);
             if (('RCL'.includes(p.type) || ['ZENER', 'NPN', 'PNP', 'OPAMP'].includes(p.type)) && !plain ||
-                    'VI'.includes(p.type) && !(text && p.value.trim()) || p.type.endsWith('MOS') && !/^[\w\s.=+-]*$/.test(p.value)) {
+                    'VI'.includes(p.type) && !(text && p.value.trim())) {
                 problems.push(['badvalue', p.name]);
                 return;
             }
-            if (MODELS[p.type]) {
-                const [model, text] = MODELS[p.type](p);
-                models[model] = text;
-                lines.push(`${p.name} ${n.join(' ')}${p.type.endsWith('MOS') ? ' ' + n[2] : ''} ${model}`);
+            if ('RCL'.includes(p.type)) {
+                lines.push([p.name, ...n, number, ...Object.keys(model).map((k) => `${k}=${model[k]}`)].join(' '));
             } else if (p.type === 'OPAMP') {
                 const rail = spiceNumber(number);
-                const model = 'OPAMP' + String(rail).replace(/\W/g, '_');
-                opamps[model] = rail;
-                lines.push(`${p.name} ${n.join(' ')} ${model}`);
+                const name = modelText ? `OPAMP_${p.name}` : 'OPAMP' + String(rail).replace(/\W/g, '_');
+                models[name] = opampLines(name, rail, model);
+                lines.push(`${p.name} ${n.join(' ')} ${name}`);
             } else if (p.type === 'AM') {
                 lines.push(`${p.name} ${n.join(' ')} 0`);
+            } else if (p.type === 'V' || p.type === 'I') {
+                lines.push(`${p.name} ${n.join(' ')} ${p.value}`);
             } else {
-                lines.push(`${p.name} ${n.join(' ')} ${'RCL'.includes(p.type) ? number : p.value}`);
+                const mos = p.type.endsWith('MOS');
+                const extra = {ZENER: {BV: number}, NPN: {BF: number}, PNP: {BF: number}}[p.type] || (mos ? {LAMBDA: '0.01'} : {});
+                // The size of a MOSFET belongs to the transistor, not to its model.
+                const sizes = mos ? ['W', 'L'].filter((k) => model[k]).map((k) => {
+                    const text = ` ${k}=${model[k]}`;
+                    delete model[k];
+                    return text;
+                }).join('') : '';
+                const shared = {D: 'DSILICON', LED: 'DLED'}[p.type];
+                const name = shared && !modelText ? shared : `${p.type}_${p.name}`;
+                models[name] = [`.model ${name} ${modelLine(p, model, extra)}`];
+                lines.push(`${p.name} ${n.join(' ')}${mos ? ' ' + n[2] : ''} ${name}${sizes}`);
             }
         });
-        Object.keys(models).forEach((m) => lines.push(`.model ${m} ${models[m]}`));
-        Object.keys(opamps).forEach((m) => lines.push(`.subckt ${m} plus minus out`,
-            `B1 x 0 V=${opamps[m]}*tanh(1e5*(V(plus)-V(minus)+10u)/${opamps[m]})`, 'R1 x y 1', 'C1 y 0 10n', 'E1 out 0 y 0 1', '.ends'));
+        Object.keys(models).forEach((m) => lines.push(...models[m]));
         if (/^\.ac\b/i.test(circuit.analysis) && !real.some((p) => 'VI'.includes(p.type) && /\bac\b/i.test(p.value))) {
             problems.push(['noacsource', '']);
         }
@@ -342,6 +424,6 @@ define([], function() {
         return {netlist: ['Circuit from drawing', ...lines, circuit.analysis, '.end'].join('\n'), problems, nodes};
     };
 
-    return {WIDTH, HEIGHT, TYPES, spiceNumber, cleanNumber, pinsOf, boxOf, same, wirePath, wireDistance, chooseCorner, tidy,
+    return {WIDTH, HEIGHT, TYPES, MODELS, split, join, spiceNumber, cleanNumber, pinsOf, boxOf, same, wirePath, wireDistance, chooseCorner, tidy,
         change, parse, serialize, freeName, netlist};
 });

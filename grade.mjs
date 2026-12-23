@@ -147,7 +147,10 @@ export const grade = async(job) => {
                 const [name, ...value] = c.split('=');
                 const part = copy.parts.find((p) => p.name.toUpperCase() === name.trim().toUpperCase());
                 if (part) {
-                    part.value = value.join('=').trim();
+                    // R2=4.7k changes the value and keeps the model. R2=4.7k | TC1=0.01 changes both.
+                    const text = value.join('=').trim();
+                    const {model} = S.split(part);
+                    part.value = text.includes('|') || part.type.endsWith('MOS') || !model ? text : `${text} | ${model}`;
                 } else {
                     missing = name.trim();
                 }
