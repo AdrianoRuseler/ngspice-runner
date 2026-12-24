@@ -1,0 +1,85 @@
+// What is measured, and what is refused. Run: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {grade} from '../grade.mjs';
+import {START, SOLUTION, RC, check, job} from './circuits.mjs';
+
+const near = (value, expected, tolerance) => assert.ok(Math.abs(value - expected) <= tolerance, `${value} is not ${expected}`);
+const values = async(drawing, checks) => {
+    const result = await grade(job(drawing, checks, {lock: false, allowed: null}));
+    assert.deepEqual(result.problems, []);
+    return result.checks.map((c) => c.value);
+};
+
+test('a voltage divider is measured, also with another supply', async() => {
+    const {problems, checks} = await grade(job(SOLUTION, [check(), check({change: 'V1=6'}), check({signal: 'i(V1)'})]));
+    assert.deepEqual(problems, []);
+    near(checks[0].value, 8, 1e-6);
+    near(checks[1].value, 4, 1e-6);
+    near(checks[2].value, -4e-3, 1e-9);
+});
+
+test('a missing node or part fails only its own check', async() => {
+    const {checks} = await grade(job(SOLUTION, [check(), check({signal: 'v(nope)'}), check({change: 'R9=1k'})]));
+    near(checks[0].value, 8, 1e-6);
+    assert.equal(checks[1].error, 'nosignal');
+    assert.deepEqual([checks[2].error, checks[2].detail], ['nopart', 'R9']);
+});
+
+test('an RC circuit over time follows the theory', async() => {
+    const analysis = '.tran 10u 5m 0 10u';
+    const [at, cross, max, swing] = await values(RC, [check({analysis, at: '1m'}), check({analysis, measure: 'cross', at: '3.1606'}),
+        check({analysis, measure: 'max'}), check({analysis, measure: 'pp'})]);
+    near(at, 5 * (1 - Math.exp(-1)), 5e-3);
+    near(cross, 1e-3, 5e-6);
+    near(max, 5 * (1 - Math.exp(-5)), 5e-3);
+    near(swing, max, 1e-3);
+});
+
+test('an RC filter has its -3 dB point at 159 Hz', async() => {
+    const same = {analysis: '.ac dec 100 1 100k', change: 'V1=DC 0 AC 1'};
+    const [cross, phase] = await values(RC, [check({...same, measure: 'cross', signal: 'db(v(out))', at: '-3.0103'}),
+        check({...same, signal: 'phase(v(out))', at: '159.155'})]);
+    near(cross, 159.155, 0.5);
+    near(phase, -45, 0.2);
+});
+
+test('the RMS and average of a sine are right', async() => {
+    const same = {analysis: '.tran 10u 10m 0 10u', change: 'V1=SIN(0 10 100)', signal: 'v(n1)'};
+    const [rms, average] = await values(RC, [check({...same, measure: 'rms'}), check({...same, measure: 'avg'})]);
+    near(rms, 10 / Math.SQRT2, 0.01);
+    near(average, 0, 0.01);
+});
+
+test('a change keeps the model of a part', async() => {
+    const drawing = SOLUTION.replace('1 2k', '1 2k | TC1=0');
+    const [value] = await values(drawing, [check({change: 'R2=1k'})]);
+    near(value, 6, 1e-6);
+});
+
+test('forged and forbidden circuits are refused', async() => {
+    const refused = {
+        'a source with the right voltage': [`part V V2 14 10 0 8\n${SOLUTION.replace(/^part R R2.*\n/m, '')}`, 'notallowed'],
+        'a changed supply': [SOLUTION.replace('0 12\n', '0 24\n'), 'givenchanged'],
+        'a resistor with the name of a source': [SOLUTION.replace('R R2', 'R V9'), 'badname'],
+        'a command as a name': [SOLUTION.replace('R R2', 'R .include'), 'badname'],
+        'extra text in a value': [SOLUTION.replace('1 2k', '1 2k V=8'), 'badvalue'],
+        'an unconnected part': [START.replace('.op', 'part R R1 20 6 0 1k\n.op'), 'openpin'],
+    };
+    for (const [name, [drawing, problem]] of Object.entries(refused)) {
+        const result = await grade(job(drawing));
+        assert.ok(result.problems.some((p) => p[0] === problem), `${name}: ${JSON.stringify(result)}`);
+        assert.equal(result.checks, undefined, name);
+    }
+});
+
+test('extra SPICE lines of a student never count', async() => {
+    const {problems, checks} = await grade(job(SOLUTION.replace('.op', 'spice V9 out 0 3\nspice .temp 90\n.op')));
+    assert.deepEqual(problems, []);
+    near(checks[0].value, 8, 1e-6);
+});
+
+test('a circuit that is too large is refused', async() => {
+    const {problems} = await grade(job(Array(600).fill('wire 1 1 2 1 h').join('\n')));
+    assert.equal(problems[0][0], 'toolarge');
+});
