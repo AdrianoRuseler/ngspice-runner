@@ -2,3 +2,6 @@
 *.md
 *.service
 docker-compose.yml
+.git
+.github
+tests
