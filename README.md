@@ -13,7 +13,7 @@ filter_ngspice (ngspice 47), so that a circuit gives the same result on the page
 Address for Moodle: http://ngspice-runner:8095
 
 To use the published image instead of building it, replace `build: .` in docker-compose.yml with
-`image: ruseler/ngspice-runner:0.4.0`.
+`image: ruseler/ngspice-runner:0.4.1`.
 
 ## Without Docker (Node.js 20 or newer)
     sudo cp -r . /opt/ngspice-runner
@@ -41,7 +41,7 @@ Every push runs the tests and builds the image. To publish a version on Docker H
 1. Once: add a Docker Hub access token with read and write permission as the repository secret `DOCKERHUB_TOKEN`
    (Settings > Secrets and variables > Actions).
 2. Raise `version` in package.json and merge it to main.
-3. Push a tag with the same version: `git tag v0.4.0 && git push origin v0.4.0`.
+3. Push a tag with the same version: `git tag v0.4.1 && git push origin v0.4.1`.
 
 ## Build
 

@@ -570,7 +570,9 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
                 const mos = /^[NP]MOS4?$/.test(p.type);
                 // Only the simplest models know these.
                 const simple = mos ? {LAMBDA: '0.01'} : {NPN: {BF: number}, PNP: {BF: number}}[p.type];
-                const extra = p.type === 'ZENER' ? {BV: number} : level === 1 && simple || {};
+                // HFET and SOI3 do not see that PMF and PMOS are P types.
+                const flag = p.type === 'PMF' && level > 4 && 'PHFET' || p.type[0] === 'P' && mos && level === 60 && 'PSOI';
+                const extra = p.type === 'ZENER' ? {BV: number} : flag && {[flag]: '1'} || level === 1 && simple || {};
                 // The size of a MOSFET belongs to the transistor, not to its model. So does that of the larger MESFET models.
                 const sizes = mos || /^[NP]MF$/.test(p.type) && level > 1 ? ['W', 'L'].filter((k) => model[k]).map((k) => {
                     const text = ` ${k}=${model[k]}`;
@@ -585,7 +587,9 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
                 const name = shared && !modelText ? shared : `${p.type}_${p.name}`;
                 models[name] = [`.model ${name} ${modelLine(p, model, extra)}`];
                 const bulk = p.type === 'NMOS' || p.type === 'PMOS' ? ' ' + n[2] : '';
-                lines.push(`${p.name} ${n.join(' ')}${bulk} ${name}${sizes}${edges}`);
+                // SOI3 ends ngspice without all of its six pins. Its fourth pin is the back gate, then come body and heat.
+                const rest = mos && level === 60 ? ` ${n[2]} 0` : '';
+                lines.push(`${p.name} ${n.join(' ')}${bulk}${rest} ${name}${sizes}${edges}`);
             }
         });
         Object.keys(models).forEach((m) => lines.push(...models[m]));
