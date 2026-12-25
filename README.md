@@ -42,3 +42,10 @@ Every push runs the tests and builds the image. To publish a version on Docker H
    (Settings > Secrets and variables > Actions).
 2. Raise `version` in package.json and merge it to main.
 3. Push a tag with the same version: `git tag v0.3.0 && git push origin v0.3.0`.
+
+## Build
+
+```bash
+# Run the build 
+docker build -t ruseler/ngspice-runner:latest .
+```
