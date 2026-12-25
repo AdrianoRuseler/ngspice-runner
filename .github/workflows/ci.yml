@@ -44,7 +44,8 @@ jobs:
       - name: Compare with the main branch of the plugin
         run: |
           compare() {
-            curl -fsSL -o /tmp/file "https://raw.githubusercontent.com/AdrianoRuseler/moodle-filter_ngspice/main/$2"
+            # A file that is not there yet is different too.
+            curl -fsSL -o /tmp/file "https://raw.githubusercontent.com/AdrianoRuseler/moodle-filter_ngspice/main/$2" || : > /tmp/file
             if ! cmp "$1" /tmp/file; then
               echo "::warning file=$1::$1 differs from moodle-filter_ngspice. Copy $2 here and release a new version."
             fi
