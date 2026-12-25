@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import {Simulation} from './ngspice/engine.js';
 
-// schematic.js and logic.js are the same files as in filter_ngspice, written for Moodle's module loader.
+// schematic.js, logic.js and devices.js are the same files as in filter_ngspice, written for Moodle's module loader.
 const load = (name, ...needed) => {
     let made;
     new Function('define', fs.readFileSync(new URL(`./${name}.js`, import.meta.url), 'utf8'))((needs, make) => {
@@ -11,7 +11,7 @@ const load = (name, ...needed) => {
     });
     return made;
 };
-const S = load('schematic', load('logic'));
+const S = load('schematic', load('logic'), load('devices'));
 
 const MAX_PARTS = 150;
 const MAX_WIRES = 400;
@@ -178,7 +178,7 @@ export const grade = async(job) => {
                     // R2=4.7k changes the value and keeps the model. R2=4.7k | TC1=0.01 changes both.
                     const text = value.join('=').trim();
                     const {model} = S.split(part);
-                    part.value = text.includes('|') || part.type.endsWith('MOS') || !model ? text : `${text} | ${model}`;
+                    part.value = text.includes('|') || S.onlyModel(part.type) || !model ? text : `${text} | ${model}`;
                 } else {
                     missing = name.trim();
                 }

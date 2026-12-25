@@ -118,3 +118,42 @@ wire 10 6 10 8 h
     [5, 0, 5].forEach((value, i) => near(checks[i].value, value, 1e-6));
     assert.deepEqual((await grade(job(drawing, both, {lock: false, allowed: ['V']}))).problems, [['notallowed', 'XIC1']]);
 });
+
+test('the parts that come from tables are graded', async() => {
+    const io = (part) => `part V V1 12 12 0 1
+part GND - 12 14 0
+${part}
+part R R1 28 12 1 1k
+part LABEL - 28 10 0 out
+wire 23 10 28 10 h
+wire 12 10 17 10 h
+wire 28 14 12 14 h
+.op`;
+    const free = {lock: false, allowed: ['V', 'R', 'XS']};
+    const gain = io('part XS A1 20 10 0 gain gain=4');
+    const {problems, checks} = await grade(job(gain, [check(), check({change: 'A1=gain gain=-2'}), check({change: 'V1=3'})], free));
+    assert.deepEqual(problems, []);
+    [4, -2, 12].forEach((value, i) => near(checks[i].value, value, 1e-6));
+    assert.deepEqual((await grade(job(gain, [check()], {...free, allowed: ['V', 'R']}))).problems, [['notallowed', 'A1']]);
+    // A value can not bring other lines or files into the netlist.
+    for (const value of ['filesource file="/etc/passwd"', 'gain gain={x}', 'd_state state_file=x']) {
+        assert.equal((await grade(job(io(`part XS A1 20 10 0 ${value}`), [check()], free))).problems[0][0], 'badvalue', value);
+    }
+});
+
+test('a check can change the model values of a transistor', async() => {
+    const drawing = `part NJF J1 20 10 0 VTO=-2 BETA=1m
+part V V1 28 10 0 10
+part GND - 21 14 0
+wire 21 8 28 8 h
+wire 28 12 28 14 h
+wire 28 14 21 14 h
+wire 21 12 21 14 h
+wire 18 10 18 14 h
+wire 18 14 21 14 h
+.op`;
+    const signal = 'i(V1)';
+    const found = await values(drawing, [check({signal}), check({signal, change: 'J1=VTO=-1 BETA=1m'})]);
+    near(found[0], -4e-3, 1e-6);
+    near(found[1], -1e-3, 1e-6);
+});

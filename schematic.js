@@ -28,7 +28,7 @@
  * @copyright  2026 Adriano Ruseler
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['filter_ngspice/logic'], function(Logic) {
+define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devices) {
     const WIDTH = 40;
     const HEIGHT = 22;
 
@@ -70,6 +70,7 @@ define(['filter_ngspice/logic'], function(Logic) {
         IC: {prefix: 'XIC', value: '74HC00', pins: [[-2, -1], [-2, 1], [2, 0]], box: [-1.2, -1.6, 1.2, 1.6],
             path: 'M-24 -32H24V32H-24ZM-40 -20H-24M-40 20H-24M24 0H40'},
     };
+    Object.assign(TYPES, Devices.TYPES);
 
     // Model values used when a part has none of its own, and what else can be set.
     const MODELS = {
@@ -86,17 +87,22 @@ define(['filter_ngspice/logic'], function(Logic) {
         OPAMP: {preset: 'GAIN=1e5', example: 'GAIN=2e5 GBW=1meg SR=5e5 RIN=2meg ROUT=75 VOS=1m'},
     };
 
+    Object.assign(MODELS, Devices.MODELS);
+
+    // Types without a number of their own: a MOSFET is described only by its model values.
+    const onlyModel = (type) => type === 'NMOS' || type === 'PMOS' || type in Devices.MODELS;
+
     // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model.
     const split = (part) => {
         const [value, ...model] = part.value.split('|');
-        return part.type.endsWith('MOS') ? {value: '', model: part.value.replace('|', ' ').trim()} :
+        return onlyModel(part.type) ? {value: '', model: part.value.replace('|', ' ').trim()} :
             {value: value.trim(), model: model.join(' ').trim()};
     };
 
     const join = (part, value, model) => {
         const m = model.replace(/(\d),(\d)/g, '$1.$2').replace(/[\u00b5\u03bc]/g, 'u')
             .replace(/\s*=\s*/g, '=').replace(/[\s,;|]+/g, ' ').trim();
-        if (part.type.endsWith('MOS')) {
+        if (onlyModel(part.type)) {
             return m || MODELS[part.type].preset;
         }
         return !m || MODELS[part.type] && m === MODELS[part.type].preset ? value : `${value} | ${m}`.trim();
@@ -106,7 +112,7 @@ define(['filter_ngspice/logic'], function(Logic) {
     const readModel = (text) => {
         const values = {};
         const good = text.split(/\s+/).filter((w) => w).every((w) => {
-            const m = /^([a-z]\w*)=([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*)$/i.exec(w);
+            const m = /^([a-z]\w*)=([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*|\d+\.\d+\.\d+)$/i.exec(w);
             if (m) {
                 values[m[1].toUpperCase()] = m[2];
             }
@@ -144,7 +150,26 @@ define(['filter_ngspice/logic'], function(Logic) {
 
     // The pins and outline of a part. A chip is a box with the inputs on the left and the outputs on the right, by pin number.
     const shapes = {};
+    // A block of XSPICE has the names of its pins inside, so it is wider.
+    const blockShape = (found) => {
+        const {block, pins} = found;
+        if (!shapes[block.name]) {
+            const side = (list, x) => rows(list.length).map((y) => [x, y]);
+            const places = side(block.ins, -3).concat(side(block.outs, 3));
+            const ys = places.map((p) => p[1]);
+            const [top, bottom] = [Math.min(...ys) - 0.7, Math.max(...ys) + 0.7];
+            shapes[block.name] = {prefix: TYPES.XS.prefix, value: TYPES.XS.value, pins: pins.map((p, i) => places[i]),
+                box: [-2.2, top, 2.2, bottom], path: `M-44 ${top * 20}H44V${bottom * 20}H-44Z` +
+                    places.map(([x, y]) => `M${x * 20} ${y * 20}H${Math.sign(x) * 44}`).join('')};
+        }
+        return shapes[block.name];
+    };
+
     const shapeOf = (part) => {
+        const block = part.type === 'XS' ? Devices.find(part.value) : null;
+        if (block) {
+            return blockShape(block);
+        }
         const found = part.type === 'IC' ? Logic.find(part.value) : null;
         if (!found) {
             return TYPES[part.type];
@@ -246,15 +271,18 @@ define(['filter_ngspice/logic'], function(Logic) {
         return circuit;
     };
 
+    // A chip or a block, which have inputs and outputs. Null for other parts.
+    const boxed = (part) => ({IC: Logic, XS: Devices}[part.type] || {find: () => null}).find(part.value);
+
     // The places of the pins of a part after a change, in the old order. Of another chip the first input takes the place of the
     // first input, and the first output that of the first output.
     const samePins = (old, part) => {
         const pins = pinsOf(part);
-        const [a, b] = [old, part].map((p) => (p.type === 'IC' ? Logic.find(p.value) : null));
+        const [a, b] = [old, part].map(boxed);
         if (!a || !b) {
             return pins;
         }
-        const [from, to] = [a, b].map((f) => f.chip.ins.length);
+        const [from, to] = [a, b].map((f) => f.pins.filter((p) => p.input).length);
         const inputs = pins.slice(0, to);
         return a.pins.map((p, i) => (p.input ? inputs[i] : pins[to + i - from]));
     };
@@ -379,9 +407,10 @@ define(['filter_ngspice/logic'], function(Logic) {
 
     // Writes the .model line of a semiconductor. extra: values from other fields, unless the model sets them.
     const modelLine = (part, model, extra) => {
-        const kind = {D: 'D', LED: 'D', ZENER: 'D'}[part.type] || part.type;
+        const kind = {D: 'D', LED: 'D', ZENER: 'D', NVDMOS: 'VDMOS', PVDMOS: 'VDMOS'}[part.type] || part.type.replace('4', '');
+        const channel = {NVDMOS: 'nchan ', PVDMOS: 'pchan '}[part.type] || '';
         const values = Object.assign({}, extra, model);
-        return `${kind}(${Object.keys(values).map((k) => `${k}=${values[k]}`).join(' ')})`;
+        return `${kind}(${channel}${Object.keys(values).map((k) => `${k}=${values[k]}`).join(' ')})`;
     };
 
     // An op-amp as a subcircuit. Without GBW it is fast and only limited in voltage. With GBW it has one pole and a slew rate.
@@ -411,26 +440,35 @@ define(['filter_ngspice/logic'], function(Logic) {
         return lines.concat('.ends');
     };
 
-    // A chip as a line of a netlist. Between chips a node is digital, and a bridge gives its voltage under the usual name.
-    // That keeps a chain of chips digital, and shows a node that has no other part on it.
-    const chipLines = (chips, nodes, isAnalog, isUsed) => {
-        const found = chips.map((p) => ({part: p, chip: Logic.find(p.value), nodes: pinsOf(p).map(nodes.name)}));
+    // Chips and digital blocks as lines of a netlist. Between them a node is digital, and a bridge gives its voltage under the
+    // usual name. That keeps a chain of chips digital, and shows a node that has no other part on it.
+    const digitalLines = (parts, nodes, isAnalog, isUsed) => {
+        const found = parts.map((p) => ({part: p, box: boxed(p), nodes: pinsOf(p).map(nodes.name)}));
+        const kind = (pin) => pin.kind || 'digital';
         const driven = new Set();
-        found.forEach(({chip, nodes: n}) => n.forEach((name, i) => {
-            if (!chip.pins[i].input && !isAnalog(name)) {
+        found.forEach(({box, nodes: n}) => n.forEach((name, i) => {
+            if (!box.pins[i].input && kind(box.pins[i]) === 'digital' && !isAnalog(name)) {
                 driven.add(name);
             }
         }));
-        const lines = found.map(({part, chip, nodes: n}) =>
-            `${part.name} ${n.map((name) => (driven.has(name) ? `${name}#` : name)).join(' ')} ${chip.chip.name}`);
+        const lines = [];
+        found.forEach(({part, box, nodes: n}) => {
+            const names = n.map((name, i) => (driven.has(name) && kind(box.pins[i]) === 'digital' ? `${name}#` : name));
+            if (box.chip) {
+                lines.push(`${part.name} ${names.join(' ')} ${box.chip.name}`);
+            } else {
+                lines.push(...Devices.blockLines(part.name, box, names.map((name, i) =>
+                    (box.pins[i].optional && !isUsed(n[i]) && n[i] !== '0' ? null : name))));
+            }
+        });
         const shown = Array.from(driven).filter(isUsed);
         if (shown.length) {
             // The bridges that ngspice adds by itself have names with auto_ too.
             lines.push(...shown.map((name) => `auto_${name} [${name}#] [${name}] BRIDGE74`),
                 '.model BRIDGE74 dac_bridge(out_low=0 out_high={vcc} out_undef={vcc/2} t_rise=1n t_fall=1n)');
         }
-        const names = Array.from(new Set(found.map((f) => f.chip.chip.name)));
-        return lines.concat(...names.map((name) => Logic.CHIPS[name].lines()));
+        const chips = Array.from(new Set(found.filter((f) => f.box.chip).map((f) => f.box.chip.name)));
+        return lines.concat(...chips.map((name) => Logic.CHIPS[name].lines()));
     };
 
     // Returns {netlist, problems}. A problem is [text key, part name]. The extra lines are included only when asked for,
@@ -441,15 +479,16 @@ define(['filter_ngspice/logic'], function(Logic) {
         const problems = [];
         const pinCount = {};
         const analog = new Set(['0']);
-        real.forEach((p) => pinsOf(p).forEach((q) => {
+        real.forEach((p) => pinsOf(p).forEach((q, i) => {
             const n = nodes.name(q);
             pinCount[n] = (pinCount[n] || 0) + 1;
-            if (p.type !== 'IC') {
+            const box = boxed(p);
+            if (!box || (box.pins[i].kind || 'digital') === 'analog') {
                 analog.add(n);
             }
         }));
         const isUsed = (node) => pinCount[node] > 1 || nodes.labels.includes(node);
-        const chips = [];
+        const digital = [];
         if (!real.length) {
             problems.push(['noparts', '']);
         } else if (!pinCount['0']) {
@@ -467,17 +506,38 @@ define(['filter_ngspice/logic'], function(Logic) {
             }
             seen.add(p.name.toUpperCase());
             const n = pinsOf(p).map(nodes.name);
-            const chip = p.type === 'IC' ? Logic.find(p.value) : null;
-            if (p.type === 'IC' && !chip) {
+            const box = boxed(p);
+            if (['IC', 'XS'].includes(p.type) && !box) {
                 problems.push(['badvalue', p.name]);
                 return;
             }
-            // An output of a chip can stay open.
-            if (n.some((node, i) => node !== '0' && !isUsed(node) && !(chip && !chip.pins[i].input))) {
+            // An output of a chip or a block can stay open.
+            const canStayOpen = (i) => box && (!box.pins[i].input || box.pins[i].optional);
+            if (n.some((node, i) => node !== '0' && !isUsed(node) && !canStayOpen(i))) {
                 problems.push(['openpin', p.name]);
             }
-            if (chip) {
-                chips.push(p);
+            if (box) {
+                if (box.pins.every((pin) => pin.kind === 'analog')) {
+                    lines.push(...Devices.blockLines(p.name, box, n.map((node, i) =>
+                        (box.pins[i].optional && !isUsed(node) && node !== '0' ? null : node))));
+                } else {
+                    digital.push(p);
+                }
+                return;
+            }
+            if (p.type in Devices.VALUES || 'EFGHB'.includes(p.type)) {
+                const own = p.type in Devices.VALUES ? Devices.readPairs(p.value, true) : {};
+                const number = cleanNumber(p.value);
+                // Only what a formula needs: no other line can follow, and no file can be read.
+                const good = p.type === 'B' ? /^[VI]\s*=[\w\s().,+*/^<>=!&|?:-]+$/i.test(p.value) :
+                    own && (p.type in Devices.VALUES ||
+                        /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?[a-z]*$/i.test(number));
+                if (!good) {
+                    problems.push(['badvalue', p.name]);
+                    return;
+                }
+                lines.push(...Devices.partLines(p.type, p.name, n, p.type === 'B' ? p.value.trim() : number,
+                    Object.assign({}, Devices.VALUES[p.type], own)));
                 return;
             }
             const {value, model: modelText} = split(p);
@@ -506,18 +566,26 @@ define(['filter_ngspice/logic'], function(Logic) {
             } else if (p.type === 'V' || p.type === 'I') {
                 lines.push(`${p.name} ${n.join(' ')} ${p.value}`);
             } else {
-                const mos = p.type.endsWith('MOS');
-                const extra = {ZENER: {BV: number}, NPN: {BF: number}, PNP: {BF: number}}[p.type] || (mos ? {LAMBDA: '0.01'} : {});
-                // The size of a MOSFET belongs to the transistor, not to its model.
-                const sizes = mos ? ['W', 'L'].filter((k) => model[k]).map((k) => {
+                const level = Devices.levelOf(model);
+                const mos = /^[NP]MOS4?$/.test(p.type);
+                // Only the simplest models know these.
+                const simple = mos ? {LAMBDA: '0.01'} : {NPN: {BF: number}, PNP: {BF: number}}[p.type];
+                const extra = p.type === 'ZENER' ? {BV: number} : level === 1 && simple || {};
+                // The size of a MOSFET belongs to the transistor, not to its model. So does that of the larger MESFET models.
+                const sizes = mos || /^[NP]MF$/.test(p.type) && level > 1 ? ['W', 'L'].filter((k) => model[k]).map((k) => {
                     const text = ` ${k}=${model[k]}`;
                     delete model[k];
                     return text;
                 }).join('') : '';
+                // Without the edges of drain and source, BSIM3 gives a warning about each transistor.
+                const width = spiceNumber((/ W=(\S+)/.exec(sizes) || [])[1]);
+                const edge = (width * 1.2).toPrecision(3);
+                const edges = mos && level === 8 && width ? ` PD=${edge} PS=${edge}` : '';
                 const shared = {D: 'DSILICON', LED: 'DLED'}[p.type];
                 const name = shared && !modelText ? shared : `${p.type}_${p.name}`;
                 models[name] = [`.model ${name} ${modelLine(p, model, extra)}`];
-                lines.push(`${p.name} ${n.join(' ')}${mos ? ' ' + n[2] : ''} ${name}${sizes}`);
+                const bulk = p.type === 'NMOS' || p.type === 'PMOS' ? ' ' + n[2] : '';
+                lines.push(`${p.name} ${n.join(' ')}${bulk} ${name}${sizes}${edges}`);
             }
         });
         Object.keys(models).forEach((m) => lines.push(...models[m]));
@@ -531,8 +599,8 @@ define(['filter_ngspice/logic'], function(Logic) {
             }
         }
         const commands = withCommands ? (circuit.commands || []).map((c) => c.replace(/^plot\b/i, '.plot')) : [];
-        if (chips.length) {
-            lines.push(...chipLines(chips, nodes, (node) => analog.has(node), isUsed));
+        if (digital.length) {
+            lines.push(...digitalLines(digital, nodes, (node) => analog.has(node), isUsed));
             // The supply of the chips. An extra line ".param vcc=3.3" changes it.
             if (!commands.some((c) => /^\.param\b.*\bvcc\s*=/i.test(c))) {
                 lines.push('.param vcc=5');
@@ -541,6 +609,6 @@ define(['filter_ngspice/logic'], function(Logic) {
         return {netlist: ['Circuit from drawing', ...lines, ...commands, circuit.analysis, '.end'].join('\n'), problems, nodes};
     };
 
-    return {WIDTH, HEIGHT, TYPES, MODELS, shapeOf, split, join, spiceNumber, cleanNumber, pinsOf, boxOf, same, wirePath,
-        wireDistance, chooseCorner, tidy, change, parse, serialize, freeName, netlist};
+    return {WIDTH, HEIGHT, TYPES, MODELS, onlyModel, readModel, boxed, shapeOf, split, join, spiceNumber, cleanNumber,
+        pinsOf, boxOf, same, wirePath, wireDistance, chooseCorner, tidy, change, parse, serialize, freeName, netlist};
 });
