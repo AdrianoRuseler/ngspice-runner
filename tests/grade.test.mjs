@@ -83,3 +83,21 @@ test('a circuit that is too large is refused', async() => {
     const {problems} = await grade(job(Array(600).fill('wire 1 1 2 1 h').join('\n')));
     assert.equal(problems[0][0], 'toolarge');
 });
+
+test('a circuit that ngspice can not calculate fails only its own checks', async() => {
+    const loop = SOLUTION.replace('.op', 'part V V7 5 8 0 5\n.op');
+    const free = {lock: false, allowed: null};
+    const {problems, checks} = await grade(job(loop, [check(), check({change: 'V7=12'})], free));
+    assert.deepEqual(problems, []);
+    assert.equal(checks[0].error, 'novalue');
+    const rest = await grade(job(SOLUTION, [check({change: 'R2={nope}'}), check({analysis: '.tran'}), check()]));
+    assert.deepEqual(rest.checks.map((c) => c.error), ['novalue', 'novalue', undefined]);
+    near(rest.checks[2].value, 8, 1e-6);
+});
+
+test('a frequency modulated source has the carrier before the signal, as on the page', async() => {
+    const same = {analysis: '.tran 1u 2m 0 1u', change: 'V1=SFFM(0 1 10k 5 500)', signal: 'v(n1)'};
+    const times = [0.21e-3, 0.77e-3, 1.33e-3];
+    const found = await values(RC, times.map((t) => check({...same, at: String(t)})));
+    times.forEach((t, i) => near(found[i], Math.sin(2 * Math.PI * 1e4 * t + 5 * Math.sin(2 * Math.PI * 500 * t)), 0.01));
+});

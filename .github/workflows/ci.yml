@@ -32,9 +32,9 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
 
-  # The service must read drawings exactly as the board does. Only a warning, because a change there is no fault here.
-  same-drawings:
-    name: Same schematic.js as moodle-filter_ngspice
+  # The service must read drawings and simulate exactly as the board does. Only a warning, because a change there is no fault here.
+  same-files:
+    name: Same files as moodle-filter_ngspice
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -43,11 +43,14 @@ jobs:
           persist-credentials: false
       - name: Compare with the main branch of the plugin
         run: |
-          curl -fsSL -o /tmp/schematic.js \
-            https://raw.githubusercontent.com/AdrianoRuseler/moodle-filter_ngspice/main/amd/src/schematic.js
-          if ! diff -u schematic.js /tmp/schematic.js; then
-            echo "::warning file=schematic.js::schematic.js differs from moodle-filter_ngspice. Copy amd/src/schematic.js here and release a new version."
-          fi
+          compare() {
+            curl -fsSL -o /tmp/file "https://raw.githubusercontent.com/AdrianoRuseler/moodle-filter_ngspice/main/$2"
+            if ! cmp "$1" /tmp/file; then
+              echo "::warning file=$1::$1 differs from moodle-filter_ngspice. Copy $2 here and release a new version."
+            fi
+          }
+          compare schematic.js amd/src/schematic.js
+          for name in engine.js ngspice.js ngspice.wasm; do compare "ngspice/$name" "vendor/ngspice/$name"; done
 
   docker:
     name: Docker image
