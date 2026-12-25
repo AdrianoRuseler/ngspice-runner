@@ -19,6 +19,7 @@
  * A drawing is text, one item per line, with grid coordinates:
  *   part TYPE NAME X Y TURN VALUE     TURN is 0 to 3 quarter turns, followed by m when mirrored.
  *                                     VALUE can end in | and model values: 200 | IS=1e-14 VAF=100
+ *                                     The VALUE of an IC is its model and gate: 74HC00 2
  *   wire X1 Y1 X2 Y2 h|v              h: horizontal first, v: vertical first
  *   .tran 10u 5m                      the analysis
  *   spice .meas tran top MAX v(out)   an extra line for the simulation in the browser. Never used for grading.
@@ -27,7 +28,7 @@
  * @copyright  2026 Adriano Ruseler
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define([], function() {
+define(['filter_ngspice/logic'], function(Logic) {
     const WIDTH = 40;
     const HEIGHT = 22;
 
@@ -65,6 +66,9 @@ define([], function() {
             path: 'M-40 0H-12M-12 -12V12M-6 -16V16M-6 -12H20V-40M-6 12H20V40', fill: 'M-4 12L5 8V16Z'},
         OPAMP: {prefix: 'XU', value: '15', pins: [[-3, 1], [-3, -1], [3, 0]], box: [-1.9, -1.9, 1.4, 1.9],
             path: 'M-40 -40V40L40 0ZM-60 -20H-40M-60 20H-40M40 0H60M-34 -20H-24M-34 20H-24M-29 15V25'},
+        // One gate of a digital chip. shapeOf() gives the real pins; these are for the button.
+        IC: {prefix: 'XIC', value: '74HC00', pins: [[-2, -1], [-2, 1], [2, 0]], box: [-1.2, -1.6, 1.2, 1.6],
+            path: 'M-24 -32H24V32H-24ZM-40 -20H-24M-40 20H-24M24 0H40'},
     };
 
     // Model values used when a part has none of its own, and what else can be set.
@@ -135,10 +139,39 @@ define([], function() {
         return [part.x + x, part.y + y];
     };
 
-    const pinsOf = (part) => TYPES[part.type].pins.map((p) => turn(part, p));
+    // The rows of pins on one side of a chip. Two pins leave a row free between them.
+    const rows = (count) => Array.from({length: count}, (_, i) => (count === 2 ? 2 * i - 1 : i - Math.floor(count / 2)));
+
+    // The pins and outline of a part. A chip is a box with the inputs on the left and the outputs on the right, by pin number.
+    const shapes = {};
+    const shapeOf = (part) => {
+        const found = part.type === 'IC' ? Logic.find(part.value) : null;
+        if (!found) {
+            return TYPES[part.type];
+        }
+        const key = `${found.chip.name} ${found.gate}`;
+        if (!shapes[key]) {
+            const places = {};
+            [true, false].forEach((input) => {
+                const side = found.pins.filter((p) => p.input === input).sort((a, b) => a.number - b.number);
+                const ys = rows(side.length);
+                side.forEach((p, i) => {
+                    places[p.name] = [input ? -2 : 2, ys[i]];
+                });
+            });
+            const pins = found.pins.map((p) => places[p.name]);
+            const ys = pins.map((p) => p[1]);
+            const [top, bottom] = [Math.min(...ys) - 0.6, Math.max(...ys) + 0.6];
+            shapes[key] = {prefix: TYPES.IC.prefix, value: TYPES.IC.value, pins, box: [-1.2, top, 1.2, bottom],
+                path: `M-24 ${top * 20}H24V${bottom * 20}H-24Z` + pins.map(([x, y]) => `M${x * 20} ${y * 20}H${x * 12}`).join('')};
+        }
+        return shapes[key];
+    };
+
+    const pinsOf = (part) => shapeOf(part).pins.map((p) => turn(part, p));
 
     const boxOf = (part) => {
-        const b = TYPES[part.type].box;
+        const b = shapeOf(part).box;
         const [p, q] = [turn(part, [b[0], b[1]]), turn(part, [b[2], b[3]])];
         return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
     };
@@ -213,8 +246,22 @@ define([], function() {
         return circuit;
     };
 
-    // Moves or turns a part. The wires on its pins follow.
+    // The places of the pins of a part after a change, in the old order. Of another chip the first input takes the place of the
+    // first input, and the first output that of the first output.
+    const samePins = (old, part) => {
+        const pins = pinsOf(part);
+        const [a, b] = [old, part].map((p) => (p.type === 'IC' ? Logic.find(p.value) : null));
+        if (!a || !b) {
+            return pins;
+        }
+        const [from, to] = [a, b].map((f) => f.chip.ins.length);
+        const inputs = pins.slice(0, to);
+        return a.pins.map((p, i) => (p.input ? inputs[i] : pins[to + i - from]));
+    };
+
+    // Moves or turns a part, or gives it another value. The wires on its pins follow. Another chip can have fewer pins.
     const change = (circuit, part, values) => {
+        const old = Object.assign({}, part);
         const before = pinsOf(part);
         const others = [].concat(...circuit.parts.filter((p) => p !== part).map(pinsOf));
         before.forEach((p) => {
@@ -223,13 +270,13 @@ define([], function() {
             }
         });
         Object.assign(part, values);
-        const after = pinsOf(part);
+        const after = samePins(old, part);
         circuit.wires.forEach((w) => {
             const [i, j] = [w.a, w.b].map((p) => before.findIndex((q) => same(p, q)));
-            if (i >= 0 && !w.fixed) {
+            if (i >= 0 && after[i] && !w.fixed) {
                 w.a = after[i];
             }
-            if (j >= 0) {
+            if (j >= 0 && after[j]) {
                 w.b = after[j];
             }
             delete w.fixed;
@@ -364,6 +411,28 @@ define([], function() {
         return lines.concat('.ends');
     };
 
+    // A chip as a line of a netlist. Between chips a node is digital, and a bridge gives its voltage under the usual name.
+    // That keeps a chain of chips digital, and shows a node that has no other part on it.
+    const chipLines = (chips, nodes, isAnalog, isUsed) => {
+        const found = chips.map((p) => ({part: p, chip: Logic.find(p.value), nodes: pinsOf(p).map(nodes.name)}));
+        const driven = new Set();
+        found.forEach(({chip, nodes: n}) => n.forEach((name, i) => {
+            if (!chip.pins[i].input && !isAnalog(name)) {
+                driven.add(name);
+            }
+        }));
+        const lines = found.map(({part, chip, nodes: n}) =>
+            `${part.name} ${n.map((name) => (driven.has(name) ? `${name}#` : name)).join(' ')} ${chip.chip.name}`);
+        const shown = Array.from(driven).filter(isUsed);
+        if (shown.length) {
+            // The bridges that ngspice adds by itself have names with auto_ too.
+            lines.push(...shown.map((name) => `auto_${name} [${name}#] [${name}] BRIDGE74`),
+                '.model BRIDGE74 dac_bridge(out_low=0 out_high={vcc} out_undef={vcc/2} t_rise=1n t_fall=1n)');
+        }
+        const names = Array.from(new Set(found.map((f) => f.chip.chip.name)));
+        return lines.concat(...names.map((name) => Logic.CHIPS[name].lines()));
+    };
+
     // Returns {netlist, problems}. A problem is [text key, part name]. The extra lines are included only when asked for,
     // so that the grading service can never run them.
     const netlist = (circuit, withCommands) => {
@@ -371,10 +440,16 @@ define([], function() {
         const real = circuit.parts.filter((p) => p.type !== 'GND' && p.type !== 'LABEL');
         const problems = [];
         const pinCount = {};
+        const analog = new Set(['0']);
         real.forEach((p) => pinsOf(p).forEach((q) => {
             const n = nodes.name(q);
             pinCount[n] = (pinCount[n] || 0) + 1;
+            if (p.type !== 'IC') {
+                analog.add(n);
+            }
         }));
+        const isUsed = (node) => pinCount[node] > 1 || nodes.labels.includes(node);
+        const chips = [];
         if (!real.length) {
             problems.push(['noparts', '']);
         } else if (!pinCount['0']) {
@@ -392,8 +467,18 @@ define([], function() {
             }
             seen.add(p.name.toUpperCase());
             const n = pinsOf(p).map(nodes.name);
-            if (n.some((node) => node !== '0' && pinCount[node] < 2 && !nodes.labels.includes(node))) {
+            const chip = p.type === 'IC' ? Logic.find(p.value) : null;
+            if (p.type === 'IC' && !chip) {
+                problems.push(['badvalue', p.name]);
+                return;
+            }
+            // An output of a chip can stay open.
+            if (n.some((node, i) => node !== '0' && !isUsed(node) && !(chip && !chip.pins[i].input))) {
                 problems.push(['openpin', p.name]);
+            }
+            if (chip) {
+                chips.push(p);
+                return;
             }
             const {value, model: modelText} = split(p);
             const number = cleanNumber(value);
@@ -446,9 +531,16 @@ define([], function() {
             }
         }
         const commands = withCommands ? (circuit.commands || []).map((c) => c.replace(/^plot\b/i, '.plot')) : [];
+        if (chips.length) {
+            lines.push(...chipLines(chips, nodes, (node) => analog.has(node), isUsed));
+            // The supply of the chips. An extra line ".param vcc=3.3" changes it.
+            if (!commands.some((c) => /^\.param\b.*\bvcc\s*=/i.test(c))) {
+                lines.push('.param vcc=5');
+            }
+        }
         return {netlist: ['Circuit from drawing', ...lines, ...commands, circuit.analysis, '.end'].join('\n'), problems, nodes};
     };
 
-    return {WIDTH, HEIGHT, TYPES, MODELS, split, join, spiceNumber, cleanNumber, pinsOf, boxOf, same, wirePath, wireDistance,
-        chooseCorner, tidy, change, parse, serialize, freeName, netlist};
+    return {WIDTH, HEIGHT, TYPES, MODELS, shapeOf, split, join, spiceNumber, cleanNumber, pinsOf, boxOf, same, wirePath,
+        wireDistance, chooseCorner, tidy, change, parse, serialize, freeName, netlist};
 });
