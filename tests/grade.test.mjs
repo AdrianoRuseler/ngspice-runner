@@ -157,3 +157,25 @@ wire 18 14 21 14 h
     near(found[0], -4e-3, 1e-6);
     near(found[1], -1e-3, 1e-6);
 });
+
+test('models that ended ngspice before are graded', async() => {
+    const drawing = (type, value) => `part ${type} ${type === 'PMF' ? 'Z1' : 'M1'} 20 10 0 ${value}
+part V V1 28 10 0 -3
+part V V2 14 12 0 -3
+part GND - 21 14 0
+wire 21 8 28 8 h
+wire 28 12 28 14 h
+wire 28 14 21 14 h
+wire 21 12 21 14 h
+wire 14 10 18 10 h
+wire 14 14 21 14 h
+.op`;
+    const signal = 'i(V1)';
+    for (const [type, value] of [['PMF', 'LEVEL=5 VTO=1 W=20u L=1u'], ['PMF', 'LEVEL=6 VTO=1 W=20u L=1u'], ['PMOS', 'LEVEL=8 VERSION=3.0 W=10u L=1u'],
+        ['PMOS', 'LEVEL=60 VTO=-1 NSUB=1e17 TB=0.3u TOF=20n TOB=0.4u W=10u L=1u']]) {
+        const off = type === 'PMF' ? '2.2' : '0';
+        const found = await values(drawing(type, value), [check({signal}), check({signal, change: `V2=${off}`})]);
+        assert.ok(found[0] > 1e-4 && found[0] < 0.1, `${value}: ${found[0]}`);
+        assert.ok(Math.abs(found[1]) < 1e-5, `${value}: ${found[1]}`);
+    }
+});

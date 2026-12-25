@@ -117,25 +117,31 @@ define([], function() {
         [4, 'BSIM1', `VFB=-0.8 PHI=0.7 K1=0.6 MUZ=600 TOX=0.02 VDD=5 ${FETS}`],
         [5, 'BSIM2', `VFB=-0.8 PHI=0.7 K1=0.6 MU0=600 MUS0=650 TOX=0.02 VDD=5 VGG=5 VBB=5 ${FETS}`],
         [8, 'BSIM3 3.3', FETS], [8, 'BSIM3 3.2', FETS, '3.2'], [8, 'BSIM3 3.1', FETS, '3.1'],
+        [8, 'BSIM3 3.0', FETS, '3.0'],
         [14, 'BSIM4 4.8', FETS], [14, 'BSIM4 4.7', FETS, '4.7'], [14, 'BSIM4 4.6', FETS, '4.6'],
         [14, 'BSIM4 4.5', FETS, '4.5'],
         [10, 'BSIMSOI 4', FETS], [55, 'BSIMSOI FD', FETS], [56, 'BSIMSOI DD', FETS], [57, 'BSIMSOI PD', FETS],
+        [60, 'STAG SOI3', `nVTO=1 NSUB=1e17 TB=0.3u TOF=20n TOB=0.4u ${FETS}`],
         [68, 'HiSIM2', FETS], [73, 'HiSIM_HV 2', 'W=20u L=2u'],
         [73, 'HiSIM_HV 1', 'W=20u L=2u', '1.24'],
     ];
     // HICUM finds no solution as a PNP transistor.
     const BJT = [[1, 'Gummel-Poon'], [4, 'VBIC'], [8, 'HICUM 2']];
     const JFETS = [[1, 'Shichman-Hodges'], [2, 'Parker-Skellern', 'VTO=-2 BETA=1m']];
-    const MESFETS = [[1, 'Statz'], [2, 'MESA 1', 'W=20u L=1u'], [3, 'MESA 2', 'W=20u L=1u'], [4, 'MESA 3', 'W=20u L=1u']];
+    // The model values nVTO=-1 become VTO=-1 for an N type and VTO=1 for a P type.
+    const HFETS = [[5, 'HFET 1', 'nVTO=-1 W=20u L=1u'], [6, 'HFET 2', 'nVTO=-1 W=20u L=1u']];
+    const MESFETS = [[1, 'Statz'], [2, 'MESA 1', 'W=20u L=1u'], [3, 'MESA 2', 'W=20u L=1u'], [4, 'MESA 3', 'W=20u L=1u'],
+        ...HFETS];
     const LEVELS = {NMOS: MOS, PMOS: MOS, NMOS4: MOS, PMOS4: MOS, NPN: BJT, PNP: BJT.slice(0, 2),
-        NJF: JFETS, PJF: JFETS, NMF: MESFETS};
+        NJF: JFETS, PJF: JFETS, NMF: MESFETS, PMF: [MESFETS[0], ...HFETS]};
 
     // The models of a type, as [{key, name, text}]. The text is what goes into the model values.
+    const signed = (type) => (all, key, minus) => `${key}=${(type[0] === 'P') === !minus ? '-' : ''}`;
     const levels = (type) => (LEVELS[type] || []).map(([level, name, start, version], i) => ({
         key: `${level}${version ? ' ' + version : ''}`,
         name: `LEVEL ${level} \u2013 ${name}`,
-        text: i ? [`LEVEL=${level}`, version ? `VERSION=${version}` : '', (start || '').replace(/\bn([A-Z]+)=/g,
-            type[0] === 'P' ? '$1=-' : '$1=')].filter((t) => t).join(' ') : '',
+        text: i ? [`LEVEL=${level}`, version ? `VERSION=${version}` : '', (start || '').replace(/\bn([A-Z]+)=(-?)/g,
+            signed(type))].filter((t) => t).join(' ') : '',
     }));
     const levelOf = (model) => Number(model.LEVEL || 1);
     // The key of the model that these values choose, or an empty text for one that is not in the list.

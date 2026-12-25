@@ -1,1 +1,1 @@
-{"name":"ngspice-runner","version":"0.4.0","private":true,"type":"module","license":"GPL-3.0-or-later","scripts":{"start":"node server.mjs","test":"node --test tests/*.test.mjs"},"engines":{"node":">=20"}}
+{"name":"ngspice-runner","version":"0.4.1","private":true,"type":"module","license":"GPL-3.0-or-later","scripts":{"start":"node server.mjs","test":"node --test tests/*.test.mjs"},"engines":{"node":">=20"}}

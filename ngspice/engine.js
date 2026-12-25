@@ -5,8 +5,6 @@ const QUERY = new URL(import.meta.url).search;
 
 // Progress messages of ngspice on stderr that are not errors.
 const ROUTINE = /^(Warning: can't find the initialization file spinit\.|Using SPARSE 1\.3 as Direct Linear Solver|Note: Starting dynamic gmin stepping|Note: Dynamic gmin stepping completed|Checking parameters for BSIM .*)$/;
-// What ngspice says before it ends itself because of an unknown name in a .model line.
-const STRTOD = 'strtod: Invalid argument';
 const MAX_INFO = 2000000;
 // Digital parts of PSpice, as in most libraries for 74xx: "U1 NAND(2) ..." or "U1 LOGICEXP(6,4) ...".
 const PSPICE = new RegExp('^[ \\t]*u\\S*[\\s+]+(' +
@@ -57,8 +55,7 @@ export class Simulation {
 
     // A line of ngspice, such as "stderr Error: no such parameter".
     line(text) {
-        const [, from, said] = /^(?:(stdout|stderr) ?)?([^]*)$/.exec(text);
-        const message = said === STRTOD ? 'A .model line has a parameter that the model does not know.' : said;
+        const [, from, message] = /^(?:(stdout|stderr) ?)?([^]*)$/.exec(text);
         this.info = (this.info + message + '\n').slice(-MAX_INFO);
         if (from === 'stderr' && !ROUTINE.test(message)) {
             this.error.push(message);
@@ -116,6 +113,21 @@ export class Simulation {
     }
 
     getError() {
-        return this.error;
+        const version = /\bversion\s*=\s*3\.0\b/i.test(this.netList);
+        const kept = [];
+        // ngspice reports the type of some models, and the version of BSIM3 3.0, as unknown although it uses them. Such a
+        // report goes away, with the two lines above it when nothing else follows them.
+        this.error.forEach((line, i) => {
+            const name = (/^unrecognized parameter \((\w+)\) - ignored/.exec(line) || [])[1];
+            if (!/^([np]mos|[np]mf)$/.test(name) && !(name === 'version' && version)) {
+                kept.push(line);
+            }
+            const next = this.error[i + 1] || '';
+            if (/^unrecognized parameter/.test(line) && !/^unrecognized parameter/.test(next) &&
+                    /^Warning: Model issue on line/.test(kept[kept.length - 2])) {
+                kept.length -= 2;
+            }
+        });
+        return kept;
     }
 }
