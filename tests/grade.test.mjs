@@ -101,3 +101,20 @@ test('a frequency modulated source has the carrier before the signal, as on the 
     const found = await values(RC, times.map((t) => check({...same, at: String(t)})));
     times.forEach((t, i) => near(found[i], Math.sin(2 * Math.PI * 1e4 * t + 5 * Math.sin(2 * Math.PI * 500 * t)), 0.01));
 });
+
+test('digital chips are graded', async() => {
+    // Both inputs of a NAND gate are at the source, and its output is "out".
+    const drawing = `part V V1 5 8 0 0
+part GND - 5 12 0
+part IC XIC1 12 7 0 74HC00 2
+part LABEL - 14 7 0 out
+wire 5 10 5 12 h
+wire 5 6 10 6 h
+wire 10 6 10 8 h
+.op`;
+    const both = [check(), check({change: 'V1=5'}), check({change: 'V1=5; XIC1=74HC08'})];
+    const {problems, checks} = await grade(job(drawing, both, {lock: false, allowed: ['V', 'IC']}));
+    assert.deepEqual(problems, []);
+    [5, 0, 5].forEach((value, i) => near(checks[i].value, value, 1e-6));
+    assert.deepEqual((await grade(job(drawing, both, {lock: false, allowed: ['V']}))).problems, [['notallowed', 'XIC1']]);
+});

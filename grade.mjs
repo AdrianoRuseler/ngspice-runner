@@ -3,11 +3,15 @@
 import fs from 'node:fs';
 import {Simulation} from './ngspice/engine.js';
 
-// schematic.js is the same file as in filter_ngspice, written for Moodle's module loader.
-let S;
-new Function('define', fs.readFileSync(new URL('./schematic.js', import.meta.url), 'utf8'))((needs, make) => {
-    S = make();
-});
+// schematic.js and logic.js are the same files as in filter_ngspice, written for Moodle's module loader.
+const load = (name, ...needed) => {
+    let made;
+    new Function('define', fs.readFileSync(new URL(`./${name}.js`, import.meta.url), 'utf8'))((needs, make) => {
+        made = make(...needed);
+    });
+    return made;
+};
+const S = load('schematic', load('logic'));
 
 const MAX_PARTS = 150;
 const MAX_WIRES = 400;
