@@ -1,7 +1,7 @@
 // Runs the checks of a question on a drawing.
 // GNU General Public License, version 3 or later.
 import fs from 'node:fs';
-import {Simulation} from './eecircuit-engine.js';
+import {Simulation} from './ngspice/engine.js';
 
 // schematic.js is the same file as in filter_ngspice, written for Moodle's module loader.
 let S;
@@ -123,6 +123,32 @@ const measure = (result, check) => {
     return Number.isFinite(value) ? {value} : {error: 'novalue'};
 };
 
+// Runs a netlist. Null when ngspice has no result, for example because of voltage sources in a loop.
+let sim = null;
+const simulate = async(netlist) => {
+    if (!sim) {
+        sim = new Simulation();
+        await sim.start();
+    }
+    let result = null;
+    sim.setNetList(`${netlist}\n`);
+    try {
+        result = await sim.runSim();
+    } catch (e) {
+        // ngspice ends itself after a serious mistake in the circuit. Anything else, such as too little memory, is not the
+        // fault of the student.
+        if (!/^ngspice stopped with status/.test(e && e.message)) {
+            throw e;
+        }
+    }
+    if (!result || !result.numPoints || !result.data.length) {
+        // The next check gets a new ngspice.
+        sim = null;
+        return null;
+    }
+    return result;
+};
+
 export const grade = async(job) => {
     if ((String(job.drawing).match(/^\s*(part|wire)\b/gm) || []).length > MAX_PARTS + MAX_WIRES) {
         return {problems: [['toolarge', '']]};
@@ -132,8 +158,6 @@ export const grade = async(job) => {
     if (problems.length) {
         return {problems};
     }
-    const sim = new Simulation();
-    await sim.start();
     const done = {};
     const checks = [];
     for (const check of job.checks) {
@@ -165,9 +189,8 @@ export const grade = async(job) => {
                 }
                 done[group] = {error: 'novalue'};
             } else {
-                sim.setNetList(net.netlist + '\n');
-                const result = await sim.runSim();
-                done[group] = result && result.numPoints ? {result} : {error: 'novalue'};
+                const result = await simulate(net.netlist);
+                done[group] = result ? {result} : {error: 'novalue'};
             }
         }
         const run = done[group];
