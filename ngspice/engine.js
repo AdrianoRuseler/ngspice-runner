@@ -4,7 +4,9 @@
 const QUERY = new URL(import.meta.url).search;
 
 // Progress messages of ngspice on stderr that are not errors.
-const ROUTINE = /^(Warning: can't find the initialization file spinit\.|Using SPARSE 1\.3 as Direct Linear Solver|Note: Starting dynamic gmin stepping|Note: Dynamic gmin stepping completed)$/;
+const ROUTINE = /^(Warning: can't find the initialization file spinit\.|Using SPARSE 1\.3 as Direct Linear Solver|Note: Starting dynamic gmin stepping|Note: Dynamic gmin stepping completed|Checking parameters for BSIM .*)$/;
+// What ngspice says before it ends itself because of an unknown name in a .model line.
+const STRTOD = 'strtod: Invalid argument';
 const MAX_INFO = 2000000;
 // Digital parts of PSpice, as in most libraries for 74xx: "U1 NAND(2) ..." or "U1 LOGICEXP(6,4) ...".
 const PSPICE = new RegExp('^[ \\t]*u\\S*[\\s+]+(' +
@@ -55,7 +57,8 @@ export class Simulation {
 
     // A line of ngspice, such as "stderr Error: no such parameter".
     line(text) {
-        const [, from, message] = /^(?:(stdout|stderr) ?)?([^]*)$/.exec(text);
+        const [, from, said] = /^(?:(stdout|stderr) ?)?([^]*)$/.exec(text);
+        const message = said === STRTOD ? 'A .model line has a parameter that the model does not know.' : said;
         this.info = (this.info + message + '\n').slice(-MAX_INFO);
         if (from === 'stderr' && !ROUTINE.test(message)) {
             this.error.push(message);

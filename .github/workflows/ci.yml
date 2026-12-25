@@ -50,7 +50,7 @@ jobs:
               echo "::warning file=$1::$1 differs from moodle-filter_ngspice. Copy $2 here and release a new version."
             fi
           }
-          for name in schematic.js logic.js; do compare "$name" "amd/src/$name"; done
+          for name in schematic.js logic.js devices.js; do compare "$name" "amd/src/$name"; done
           for name in engine.js ngspice.js ngspice.wasm; do compare "ngspice/$name" "vendor/ngspice/$name"; done
 
   docker:

@@ -1,6 +1,6 @@
 FROM node:26-slim
 WORKDIR /app
-COPY package.json server.mjs worker.mjs grade.mjs schematic.js logic.js LICENSE ./
+COPY package.json server.mjs worker.mjs grade.mjs schematic.js logic.js devices.js LICENSE ./
 COPY ngspice ./ngspice
 ENV HOST=0.0.0.0 PORT=8095
 USER node
