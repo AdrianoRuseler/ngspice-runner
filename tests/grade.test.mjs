@@ -179,3 +179,17 @@ wire 14 14 21 14 h
         assert.ok(Math.abs(found[1]) < 1e-5, `${value}: ${found[1]}`);
     }
 });
+
+test('a resistor can get its value from the sheet resistance', async() => {
+    const drawing = (value) => `part V V1 12 12 0 1
+part GND - 12 14 0
+part R R1 28 12 1 ${value}
+wire 12 10 28 10 h
+wire 28 14 12 14 h
+.op`;
+    const signal = 'i(V1)';
+    const found = await values(drawing('| RSH=50 L=10u W=1u'), [check({signal}), check({signal, change: 'R1=| RSH=100 L=10u W=1u'})]);
+    near(found[0], -2e-3, 1e-9);
+    near(found[1], -1e-3, 1e-9);
+    assert.equal((await grade(job(drawing('| TC1=1m'), [check({signal})], {lock: false, allowed: null}))).problems[0][0], 'badvalue');
+});
