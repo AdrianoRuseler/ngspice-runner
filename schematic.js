@@ -89,6 +89,15 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
 
     Object.assign(MODELS, Devices.MODELS);
 
+    // The values of a resistor, capacitor or inductor that belong to the part. The others need a .model line.
+    const OWN = {
+        R: ['AC', 'TEMP', 'DTEMP', 'L', 'W', 'M', 'TC', 'TC1', 'TC2', 'TCE', 'BV_MAX', 'SCALE', 'NOISY', 'NOISE'],
+        C: ['IC', 'TEMP', 'DTEMP', 'L', 'W', 'M', 'TC1', 'TC2', 'BV_MAX', 'SCALE'],
+        L: ['IC', 'TEMP', 'DTEMP', 'NT', 'M', 'TC1', 'TC2', 'SCALE'],
+    };
+    // The model values that replace the value of the part.
+    const GIVEN = {R: ['RSH', 'R', 'RES'], C: ['CAP', 'CJ', 'COX', 'DI'], L: ['IND', 'NT']};
+
     // Types without a number of their own: a MOSFET is described only by its model values.
     const onlyModel = (type) => type === 'NMOS' || type === 'PMOS' || type in Devices.MODELS;
 
@@ -549,13 +558,25 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
             }
             const plain = /^\d*\.?\d*(e[+-]?\d+)?[a-z]*$/i.test(number) && spiceNumber(number) > 0;
             const text = /^[\w\s().,=+-]*$/.test(p.value);
-            if (('RCL'.includes(p.type) || ['ZENER', 'NPN', 'PNP', 'OPAMP'].includes(p.type)) && !plain ||
+            // The resistance, capacitance or inductance can come from the model instead: from RSH with L and W, for example.
+            const given = !number && (GIVEN[p.type] || []).some((k) => model[k] !== undefined);
+            if (('RCL'.includes(p.type) || ['ZENER', 'NPN', 'PNP', 'OPAMP'].includes(p.type)) && !plain && !given ||
                     'VI'.includes(p.type) && !(text && p.value.trim())) {
                 problems.push(['badvalue', p.name]);
                 return;
             }
             if ('RCL'.includes(p.type)) {
-                lines.push([p.name, ...n, number, ...Object.keys(model).map((k) => `${k}=${model[k]}`)].join(' '));
+                const own = Object.keys(model).filter((k) => OWN[p.type].includes(k));
+                const rest = Object.keys(model).filter((k) => !own.includes(k));
+                const pairs = (keys) => keys.map((k) => `${k}=${model[k]}`);
+                const name = `${p.type}_${p.name}`;
+                if (rest.length) {
+                    models[name] = [`.model ${name} ${p.type}(${pairs(rest).join(' ')})`];
+                }
+                // After a value without a name, ngspice does not find the model of a capacitor or inductor.
+                const amount = {R: 'R=', C: 'C=', L: 'INDUCTANCE='}[p.type] + number;
+                lines.push([p.name, ...n, ...(rest.length ? [name, number && amount] : [number]), ...pairs(own)]
+                    .filter((w) => w).join(' '));
             } else if (p.type === 'OPAMP') {
                 const rail = spiceNumber(number);
                 const name = modelText ? `OPAMP_${p.name}` : 'OPAMP' + String(rail).replace(/\W/g, '_');
