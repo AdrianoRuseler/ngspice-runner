@@ -66,6 +66,10 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
             path: 'M-40 0H-12M-12 -12V12M-6 -16V16M-6 -12H20V-40M-6 12H20V40', fill: 'M-4 12L5 8V16Z'},
         OPAMP: {prefix: 'XU', value: '15', pins: [[-3, 1], [-3, -1], [3, 0]], box: [-1.9, -1.9, 1.4, 1.9],
             path: 'M-40 -40V40L40 0ZM-60 -20H-40M-60 20H-40M40 0H60M-34 -20H-24M-34 20H-24M-29 15V25'},
+        // The 555. shapeOf() gives the real box with its eight pins; this is for the button.
+        TIMER: {prefix: 'XT', value: 'UA555', pins: [[-2, -1], [-2, 1], [2, 0]], box: [-1.4, -1.6, 1.4, 1.6],
+            path: 'M-28 -32H28V32H-28ZM-40 -20H-28M-40 20H-28M28 0H40' +
+                'M-10 -7H-18V-1H-11V7H-18M4 -7H-4V-1H3V7H-4M18 -7H10V-1H17V7H10'},
         // One gate of a digital chip. shapeOf() gives the real pins; these are for the button.
         IC: {prefix: 'XIC', value: '74HC00', pins: [[-2, -1], [-2, 1], [2, 0]], box: [-1.2, -1.6, 1.2, 1.6],
             path: 'M-24 -32H24V32H-24ZM-40 -20H-24M-40 20H-24M24 0H40'},
@@ -181,7 +185,18 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
     const REAL = Object.assign({}, TYPES.OPAMP, {pins: TYPES.OPAMP.pins.concat([[0, -2], [0, 2]]),
         path: `${TYPES.OPAMP.path}M0 -40V-20M0 40V20`});
 
+    const timerShape = (pins) => {
+        shapes.timer = shapes.timer || Object.assign({}, TYPES.TIMER, {pins: pins.map((p) => [p.x, p.y]), box: [-3, -3, 3, 3],
+            path: 'M-60 -60H60V60H-60Z' + pins.map(({x, y}) => `M${x * 20} ${y * 20}` +
+                (Math.abs(x) === 4 ? `H${x * 15}` : `V${y * 15}`)).join('')});
+        return shapes.timer;
+    };
+
     const shapeOf = (part) => {
+        const timer = part.type === 'TIMER' && Opamps.findTimer(part.value);
+        if (timer) {
+            return timerShape(timer.pins);
+        }
         if (realOpamp(part)) {
             return REAL;
         }
@@ -291,7 +306,8 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
     };
 
     // A chip or a block, which have inputs and outputs. Null for other parts.
-    const boxed = (part) => ({IC: Logic, XS: Devices}[part.type] || {find: () => null}).find(part.value);
+    const boxed = (part) => ({IC: Logic, XS: Devices, TIMER: {find: Opamps.findTimer}}[part.type] || {find: () => null})
+        .find(part.value);
 
     // The places of the pins of a part after a change, in the old order. Of another chip the first input takes the place of the
     // first input, and the first output that of the first output.
@@ -526,7 +542,7 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
             seen.add(p.name.toUpperCase());
             const n = pinsOf(p).map(nodes.name);
             const box = boxed(p);
-            if (['IC', 'XS'].includes(p.type) && !box) {
+            if (['IC', 'XS', 'TIMER'].includes(p.type) && !box) {
                 problems.push(['badvalue', p.name]);
                 return;
             }
@@ -534,6 +550,12 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
             const canStayOpen = (i) => box && (!box.pins[i].input || box.pins[i].optional);
             if (n.some((node, i) => node !== '0' && !isUsed(node) && !canStayOpen(i))) {
                 problems.push(['openpin', p.name]);
+            }
+            if (box && box.timer) {
+                // Without this method of integration the output has a ripple that the real chip has not.
+                models[box.timer] = ['.options method=gear', ...box.lines];
+                lines.push(`${p.name} ${n.join(' ')} ${box.timer}`);
+                return;
             }
             if (box) {
                 if (box.pins.every((pin) => pin.kind === 'analog')) {
