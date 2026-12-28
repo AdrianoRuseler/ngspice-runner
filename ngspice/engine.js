@@ -5,6 +5,8 @@ const QUERY = new URL(import.meta.url).search;
 
 // Progress messages of ngspice on stderr that are not errors.
 const ROUTINE = /^(Warning: can't find the initialization file spinit\.|Using SPARSE 1\.3 as Direct Linear Solver|Note: Starting dynamic gmin stepping|Note: Dynamic gmin stepping completed|Checking parameters for BSIM .*)$/;
+// A diode with a number after its model, which is its area: "D1 a k DMOD 2".
+const AREA = /^([ \t]*d\S*(?:[ \t]+[^\s=]+){3})[ \t]+((?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?[a-z]*)(?=[ \t]*(?:$|;|\$|\w+[ \t]*=|off\b))/gim;
 const MAX_INFO = 2000000;
 // Digital parts of PSpice, as in most libraries for 74xx: "U1 NAND(2) ..." or "U1 LOGICEXP(6,4) ...".
 const PSPICE = new RegExp('^[ \\t]*u\\S*[\\s+]+(' +
@@ -80,7 +82,9 @@ export class Simulation {
     }
 
     setNetList(netlist) {
-        this.netList = netlist;
+        // Without a name for the area, ngspice 47 drops the model as unused. The first line is the title.
+        const [title, ...lines] = netlist.split('\n');
+        this.netList = [title, lines.join('\n').replace(AREA, '$1 area=$2')].join('\n');
         this.commandList = [PSPICE.test(netlist) ? 'set ngbehavior=psa' : 'unset ngbehavior', 'source test.cir', 'destroy all', 'run',
             ...(/^\s*\.noise\b/im.test(netlist) ? ['setplot noise1'] : []), 'write out.raw'];
     }
