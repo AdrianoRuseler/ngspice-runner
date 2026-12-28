@@ -193,3 +193,27 @@ wire 28 14 12 14 h
     near(found[1], -1e-3, 1e-9);
     assert.equal((await grade(job(drawing('| TC1=1m'), [check({signal})], {lock: false, allowed: null}))).problems[0][0], 'badvalue');
 });
+
+test('real op-amps are graded, and a check can choose another one', async() => {
+    const drawing = `part OPAMP XU1 20 10 0 TL072
+part LABEL - 20 8 0 vp
+part LABEL - 20 12 0 vn
+part LABEL - 17 11 0 in
+part LABEL - 17 9 0 out
+part LABEL - 23 10 0 out
+part V V1 4 4 0 15
+part LABEL - 4 2 0 vp
+part GND - 4 6 0
+part V V2 8 4 0 -15
+part LABEL - 8 2 0 vn
+part GND - 8 6 0
+part V V3 12 4 0 2
+part LABEL - 12 2 0 in
+part GND - 12 6 0
+.op`;
+    const signal = 'v(out)';
+    const found = await values(drawing, [check({signal}), ...['LM324', 'LM358', 'TL082', 'OPA171'].map((name) => check({signal, change: `XU1=${name}`})),
+        check({signal, change: 'V3=20'})]);
+    found.slice(0, 5).forEach((value) => near(value, 2, 0.01));
+    assert.ok(found[5] > 12 && found[5] < 15, String(found[5]));
+});

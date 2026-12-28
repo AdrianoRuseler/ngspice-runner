@@ -28,7 +28,7 @@
  * @copyright  2026 Adriano Ruseler
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devices) {
+define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps'], function(Logic, Devices, Opamps) {
     const WIDTH = 40;
     const HEIGHT = 22;
 
@@ -174,7 +174,17 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
         return shapes[block.name];
     };
 
+    // The real op-amp that a part is, or null. Its value is the name of the model instead of a voltage.
+    const realOpamp = (part) => (part.type === 'OPAMP' ? Opamps.find(part.value) : null);
+
+    // A real op-amp has pins for its supply too: the positive one above, on the side of the inverting input.
+    const REAL = Object.assign({}, TYPES.OPAMP, {pins: TYPES.OPAMP.pins.concat([[0, -2], [0, 2]]),
+        path: `${TYPES.OPAMP.path}M0 -40V-20M0 40V20`});
+
     const shapeOf = (part) => {
+        if (realOpamp(part)) {
+            return REAL;
+        }
         const block = part.type === 'XS' ? Devices.find(part.value) : null;
         if (block) {
             return blockShape(block);
@@ -549,6 +559,12 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
                     Object.assign({}, Devices.VALUES[p.type], own)));
                 return;
             }
+            const opamp = realOpamp(p);
+            if (opamp) {
+                models[opamp.name] = opamp.lines;
+                lines.push(`${p.name} ${opamp.call(n)}`);
+                return;
+            }
             const {value, model: modelText} = split(p);
             const number = cleanNumber(value);
             const model = readModel(modelText || (MODELS[p.type] ? MODELS[p.type].preset : ''));
@@ -634,6 +650,6 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices'], function(Logic, Devic
         return {netlist: ['Circuit from drawing', ...lines, ...commands, circuit.analysis, '.end'].join('\n'), problems, nodes};
     };
 
-    return {WIDTH, HEIGHT, TYPES, MODELS, onlyModel, readModel, boxed, shapeOf, split, join, spiceNumber, cleanNumber,
+    return {WIDTH, HEIGHT, TYPES, MODELS, onlyModel, readModel, boxed, realOpamp, shapeOf, split, join, spiceNumber, cleanNumber,
         pinsOf, boxOf, same, wirePath, wireDistance, chooseCorner, tidy, change, parse, serialize, freeName, netlist};
 });
