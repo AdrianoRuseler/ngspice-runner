@@ -14,10 +14,11 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Models of real op-amps from their manufacturers, for the op-amp of the board.
+ * Models of real op-amps from their manufacturers, for the op-amp of the board, and of the 555 timer.
  *
  * The texts in this file are not part of the plugin's own code: each belongs to the manufacturer that its first lines name, and
  * these lines have the terms. LM324, LM358, TL072 and TL082 are unchanged. OPA171 is translated from PSpice; its text says how.
+ * The 555 comes from a web forum, which its text names, after a circuit in a Fairchild data book.
  *
  * @module     filter_ngspice/opamps
  * @copyright  2026 Adriano Ruseler
@@ -708,5 +709,85 @@ G1 IOUT+ IOUT- VALUE={min(max(Gain*V(VC+,VC-),Ineg),Ipos)}
             call: (nodes) => `${order.split(' ').map((pin) => nodes[PINS.indexOf(pin)]).join(' ')} ${subcircuit}`};
     };
 
-    return {NAMES: Object.keys(OPAMPS), find};
+    // The 555 timer. Pins: the number on the chip, the name, the place on the board, whether it can stay open. They are in the
+    // order of the subcircuit.
+    const TIMER = {
+        name: 'UA555',
+        pins: [[2, 'TRIG', -4, 2], [3, 'OUT', 4, 0, true], [4, 'RESET', 1, -4], [5, 'CONT', 1, 4, true], [6, 'THRES', -4, 0],
+            [7, 'DISCH', -4, -2, true], [8, 'VCC', -1, -4], [1, 'GND', -1, 4]]
+            .map(([number, name, x, y, optional]) => ({number, name, x, y, optional: Boolean(optional), input: name !== 'OUT',
+                kind: 'analog'})),
+        text: `
+* TIMER 555
+* CHANGED in filter_ngspice, 2026: ground is the pin GND instead of node 0.
+* https://www.electro-tech-online.com/threads/spice-and-555-timer.5806/
+.SUBCKT UA555  32 30 19 23 33 1  21 GND
+*           TR O  R  F  TH D  V
+*
+* Taken from the Fairchild data book (1982) page 9-3
+*SYM=UA555
+*DWG=C:/SPICE/555/UA555.DWG
+Q4 25 2 3 QP
+Q5 GND 6 3 QP
+Q6 6 6 8 QP
+R1 9 21 4.7K
+R2 3 21 830
+R3 8 21 4.7K
+Q7 2 33 5 QN
+Q8 2 5 17 QN
+Q9 6 4 17 QN
+Q10 6 23 4 QN
+Q11 12 20 10 QP
+R4 10 21 1K
+Q12 22 11 12 QP
+Q13 14 13 12 QP
+Q14 GND 32 11 QP
+Q15 14 18 13 QP
+R5 14 GND 100K
+R6 22 GND 100K
+R7 17 GND 10K
+Q16 1 15 GND QN
+Q17 15 19 31 QP
+R8 18 23 5K
+R9 18 GND 5K
+R10 21 23 5K
+Q18 27 20 21 QP
+Q19 20 20 21 QP
+R11 20 31 5K
+D1 31 24 DA
+Q20 24 25 GND QN
+Q21 25 22 GND QN
+Q22 27 24 GND QN
+R12 25 27 4.7K
+R13 21 29 6.8K
+Q23 21 29 28 QN
+Q24 29 27 16 QN
+Q25 30 26 GND QN
+Q26 21 28 30 QN
+D2 30 29 DA
+R14 16 15 100
+R15 16 26 220
+R16 16 GND 4.7K
+R17 28 30 3.9K
+Q3 2 2 9 QP
+.MODEL DA D (RS=40 IS=1.0E-14 CJO=1PF)
+.MODEL QP PNP (BF=20 BR=0.02 RC=4 RB=25 IS=1.0E-14 VA=50 NE=2)
++ CJE=12.4P VJE=1.1 MJE=.5 CJC=4.02P VJC=.3 MJC=.3 TF=229P TR=159N)
+.MODEL QN NPN (IS=5.07F NF=1 BF=100 VAF=161 IKF=30M ISE=3.9P NE=2
++ BR=4 NR=1 VAR=16 IKR=45M RE=1.03 RB=4.12 RC=.412 XTB=1.5
++ CJE=12.4P VJE=1.1 MJE=.5 CJC=4.02P VJC=.3 MJC=.3 TF=229P TR=959P)
+.ENDS
+`,
+    };
+
+    /**
+     * The timer that a value names.
+     *
+     * @param {String} value UA555
+     * @returns {Object|null} {timer, pins, lines}
+     */
+    const findTimer = (value) => (String(value).trim().toUpperCase() === TIMER.name ?
+        {timer: TIMER.name, pins: TIMER.pins, lines: TIMER.text.trim().split('\n')} : null);
+
+    return {NAMES: Object.keys(OPAMPS), find, findTimer};
 });

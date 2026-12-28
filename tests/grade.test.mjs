@@ -217,3 +217,26 @@ part GND - 12 6 0
     found.slice(0, 5).forEach((value) => near(value, 2, 0.01));
     assert.ok(found[5] > 12 && found[5] < 15, String(found[5]));
 });
+
+test('a circuit with a 555 timer is graded', async() => {
+    const drawing = `part TIMER XT1 20 11 0 UA555
+part V VCC 3 12 0 12
+part GND - 3 14 0
+part LABEL - 3 10 0 vcc
+part GND - 19 15 0
+part LABEL - 19 7 0 vcc
+part LABEL - 21 7 0 vcc
+part LABEL - 24 11 0 out
+part V VI 9 15 0 3
+part GND - 9 17 0
+wire 9 13 16 13 h
+wire 16 11 16 13 v
+part R RL 28 13 1 1k
+wire 24 11 28 11 h
+part GND - 28 15 0
+.op`;
+    const signal = 'v(out)';
+    const found = await values(drawing, [check({signal}), check({signal, change: 'VI=10'})]);
+    assert.ok(found[0] > 10 && found[0] < 12, String(found[0]));
+    assert.ok(Math.abs(found[1]) < 0.3, String(found[1]));
+});
