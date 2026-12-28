@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import {Simulation} from './ngspice/engine.js';
 
-// schematic.js, logic.js, devices.js and opamps.js are the same files as in filter_ngspice, written for Moodle's module loader.
+// schematic.js, logic.js, devices.js, opamps.js and models.js are the same files as in filter_ngspice, written for Moodle's module loader.
 const load = (name, ...needed) => {
     let made;
     new Function('define', fs.readFileSync(new URL(`./${name}.js`, import.meta.url), 'utf8'))((needs, make) => {
@@ -11,7 +11,8 @@ const load = (name, ...needed) => {
     });
     return made;
 };
-const S = load('schematic', load('logic'), load('devices'), load('opamps'));
+const Models = load('models');
+const S = load('schematic', load('logic'), load('devices'), load('opamps'), Models);
 
 const MAX_PARTS = 150;
 const MAX_WIRES = 400;
@@ -178,7 +179,9 @@ export const grade = async(job) => {
                     // R2=4.7k changes the value and keeps the model. R2=4.7k | TC1=0.01 changes both.
                     const text = value.join('=').trim();
                     const {model} = S.split(part);
-                    part.value = text.includes('|') || S.onlyModel(part.type) || !model ? text : `${text} | ${model}`;
+                    // D1=1N4007 is another part, with a model of its own.
+                    const whole = text.includes('|') || S.onlyModel(part.type) || Models.find(part.type, text);
+                    part.value = whole || !model ? text : `${text} | ${model}`;
                 } else {
                     missing = name.trim();
                 }
