@@ -108,8 +108,13 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
     // Types without a number of their own: a MOSFET is described only by its model values.
     const onlyModel = (type) => type === 'NMOS' || type === 'PMOS' || type in Devices.MODELS;
 
-    // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model.
+    // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model. The name of a real transistor stands for
+    // its model values.
     const split = (part) => {
+        const real = Devices.findReal(part.type, part.value);
+        if (real) {
+            return {value: '', model: real.text};
+        }
         const [value, ...model] = part.value.split('|');
         return onlyModel(part.type) ? {value: '', model: part.value.replace('|', ' ').trim()} :
             {value: value.trim(), model: model.join(' ').trim()};
@@ -658,7 +663,8 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
                 const edge = (width * 1.2).toPrecision(3);
                 const edges = mos && level === 8 && width ? ` PD=${edge} PS=${edge}` : '';
                 const shared = {D: 'DSILICON', LED: 'DLED'}[p.type];
-                const name = shared && !modelText ? shared : `${p.type}_${p.name}`;
+                const real = Devices.findReal(p.type, p.value);
+                const name = real && real.name || (shared && !modelText ? shared : `${p.type}_${p.name}`);
                 models[name] = [`.model ${name} ${modelLine(p, model, extra)}`];
                 const bulk = p.type === 'NMOS' || p.type === 'PMOS' ? ' ' + n[2] : '';
                 // SOI3 ends ngspice without all of its six pins. Its fourth pin is the back gate, then come body and heat.
