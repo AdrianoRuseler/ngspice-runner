@@ -240,3 +240,61 @@ part GND - 28 15 0
     assert.ok(found[0] > 10 && found[0] < 12, String(found[0]));
     assert.ok(Math.abs(found[1]) < 0.3, String(found[1]));
 });
+
+test('circuits with PWM controllers are graded', async() => {
+    const drawing = `part PWM XP1 20 11 0 TL494
+wire 12 7 15 7 h
+part LABEL - 12 7 0 gnd
+wire 12 8 15 8 h
+part LABEL - 12 8 0 ref
+wire 12 10 15 10 h
+part LABEL - 12 10 0 ctl
+wire 12 11 15 11 h
+part LABEL - 12 11 0 ct
+wire 12 12 15 12 h
+part LABEL - 12 12 0 rt
+wire 12 13 15 13 h
+part LABEL - 12 13 0 gnd
+wire 12 14 15 14 h
+part LABEL - 12 14 0 c1
+wire 25 14 26 14 h
+part LABEL - 26 14 0 gnd
+wire 25 13 26 13 h
+part LABEL - 26 13 0 gnd
+wire 25 12 26 12 h
+part LABEL - 26 12 0 c2
+wire 25 11 26 11 h
+part LABEL - 26 11 0 vcc
+wire 25 10 26 10 h
+part LABEL - 26 10 0 ref
+wire 25 9 26 9 h
+part LABEL - 26 9 0 ref
+wire 25 8 26 8 h
+part LABEL - 26 8 0 ref
+wire 25 7 26 7 h
+part LABEL - 26 7 0 gnd
+part V V1 4 4 0 12
+part LABEL - 4 2 0 vcc
+part GND - 4 6 0
+part V V2 4 11 0 1
+part LABEL - 4 9 0 ctl
+part GND - 4 13 0
+part R RT 4 18 1 10k
+part LABEL - 4 16 0 rt
+part GND - 4 20 0
+part C CT 8 18 1 10n
+part LABEL - 8 16 0 ct
+part GND - 8 20 0
+part R R1 33 5 1 1k
+part LABEL - 33 3 0 vcc
+part LABEL - 33 7 0 c1
+part R R2 37 5 1 1k
+part LABEL - 37 3 0 vcc
+part LABEL - 37 7 0 c2
+.tran 1u 400u`;
+    const mean = {signal: 'v(c1)', measure: 'avg', analysis: '.tran 1u 400u'};
+    const found = await values(drawing, [check(mean), check({...mean, change: 'V2=2.5'})]);
+    // A transistor that conducts for a shorter time leaves its collector high for longer.
+    assert.ok(found[0] > 6 && found[0] < 10, String(found[0]));
+    assert.ok(found[1] > found[0] + 1 && found[1] < 12, String(found[1]));
+});

@@ -132,6 +132,8 @@ export class Simulation {
                 kept.length -= 2;
             }
         });
-        return kept;
+        // How the operating point was found is of no interest once it is found.
+        const found = kept.some((line) => /^Note: .*stepping completed/.test(line));
+        return kept.filter((line) => !found || !/^(Note|Warning): .*\b(gmin|source) stepping\b/i.test(line));
     }
 }

@@ -14,11 +14,12 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Models of real op-amps from their manufacturers, for the op-amp of the board, and of the 555 timer.
+ * Models of real op-amps from their manufacturers, for the op-amp of the board, of the 555 timer and of PWM controllers.
  *
  * The texts in this file are not part of the plugin's own code: each belongs to the manufacturer that its first lines name, and
  * these lines have the terms. LM324, LM358, TL072 and TL082 are unchanged. OPA171 is translated from PSpice; its text says how.
- * The 555 comes from a web forum, which its text names, after a circuit in a Fairchild data book.
+ * The 555 comes from a web forum, which its text names, after a circuit in a Fairchild data book. TL494 and SG3525A are written for
+ * ngspice after models of unknown origin.
  *
  * @module     filter_ngspice/opamps
  * @copyright  2026 Adriano Ruseler
@@ -780,14 +781,220 @@ Q3 2 2 9 QP
 `,
     };
 
+    // PWM controllers. The order of the pins is that of the chip and of the subcircuit; those in open can stay open.
+    const CONTROLLERS = {
+        TL494: {
+            pins: '1IN+,1IN\u2212,FB,DTC,CT,RT,GND,C1,E1,E2,C2,VCC,OC,VREF,2IN\u2212,2IN+',
+            open: 'FB C1 E1 E2 C2 VREF',
+            text: `
+* TL494 for filter_ngspice, 2026. Written for ngspice after a model of unknown origin (subcircuit TL494_5, comments in
+* Russian): the same amplifiers, levels, dead time and outputs. New: CT has a real sawtooth, made by the current of RT, and
+* there is no pin 17. The numbers of the nodes are the order of the pins of the chip.
+.SUBCKT TL494 IN1 NIN1 FB DTC CT RT GND C1 E1 E2 C2 VCC OCT VREF NIN2 IN2
+* Error amplifiers: gain 1e5, 2 mV of offset, 0.5 V/us.
+BA1 GND A1 I=min(max(V(IN1,NIN1)-2m,-50m),50m)
+RA1 A1 GND 100k
+CA1 A1 GND 100n
+DA1L VL A1 DGEN
+DA1H A1 VH DGEN
+BA2 GND A2 I=min(max(V(IN2,NIN2)-2m,-50m),50m)
+RA2 A2 GND 100k
+CA2 A2 GND 100n
+DA2L VL A2 DGEN
+DA2H A2 VH DGEN
+VLOW VL GND 1.42
+VHIGH VH GND 4.5
+BMAX AM GND V=max(V(A1,GND),V(A2,GND))
+DMAX AM FB DGEN
+IFB FB GND 0.6m
+* Supply current and references.
+BSUP VCC GND I=pwl(max(V(VCC,GND),1),1,0,7,7.5m,40,9m)
+BRT RT GND V=pwl(min(max(V(VCC,GND),1),6),1,0,6,3)
+BREF VREF GND V=pwl(min(max(V(VCC,GND),1),6),1,0,6,5)
+* Oscillator: 1.1 times the current of RT charges CT to 3 V, so the frequency is 1.1/(RT CT). It starts at time 0, because an
+* oscillator has no operating point.
+BCT GND CT I=time>0 ? min(max(0,-1.1*I(BRT)),(5-V(CT,GND))/100) : 0
+RCT CT GND 100meg
+BRES CT GND I=V(RES)*V(CT,GND)/10
+* Comparisons as digital signals. LEV is the level that the sawtooth has to pass before an output conducts.
+BLEV LEV GND V=V(FB,GND)<V(DTC,GND)+0.82 ? V(DTC,GND)+0.12 : V(FB,GND)-0.7
+BON AON 0 V=V(CT,GND)-V(LEV,GND)
+BHI AHI 0 V=V(CT,GND)-3
+BLO ALO 0 V=30m-V(CT,GND)
+BUV AUV 0 V=V(VCC,GND)-7
+BOC AOC 0 V=V(OCT,GND)-2
+* These switches do nothing, but ngspice makes its steps small near the threshold of a switch.
+IW W 0 0
+RW W 0 1k
+SW1 W 0 AON 0 SWT
+SW2 W 0 AHI 0 SWT
+SW3 W 0 ALO 0 SWT
+.model SWT SW(RON=1k ROFF=2k VT=0 VH=0)
+AIN [AON AHI ALO AUV AOC] [DON DHI DLO DUV DOC] ADC
+APU DONE PUP
+ANHI DLO DLN INV1
+ANDS [DHI DLN] DS ANDG
+ARES DS DLO DONE NULL NULL DRES NULL LATCH
+* The flip-flop changes at the end of each pulse. With the output control at VREF it lets the outputs take turns.
+ANR DRES DNR INV1
+ANDP [DON DUV DNR] DP ANDG
+ANP DP DNP INV1
+AFF FN DNP NULL NULL FQ FN TOGGLE
+AB1 [DOC FQ] B1 NANDG
+AB2 [DOC FN] B2 NANDG
+AG1 [DP B1] G1 ANDG
+AG2 [DP B2] G2 ANDG
+ADO [G1 G2 DRES] [S1C S2C RES] DAC
+* Outputs: transistors with free collector and emitter.
+S1 C1 X1 S1C 0 SWO
+S2 C2 X2 S2C 0 SWO
+D1 X1 E1 DGEN
+D2 X2 E2 DGEN
+CO1 C1 GND 20p
+CO2 C2 GND 20p
+CO3 E1 GND 20p
+CO4 E2 GND 20p
+RO1 S1C 0 10k
+RO2 S2C 0 10k
+RO3 RES 0 10k
+.model SWO SW(RON=10 ROFF=10meg VT=0.5 VH=0)
+.model DGEN D(BV=500 CJO=2.5P IS=8N M=100M N=2 RS=400M TT=1N VJ=700M)
+.model ADC adc_bridge(in_low=0 in_high=0 rise_delay=1n fall_delay=1n)
+.model ANDG d_and(rise_delay=1n fall_delay=1n)
+.model NANDG d_nand(rise_delay=1n fall_delay=1n)
+.model INV1 d_inverter(rise_delay=1n fall_delay=1n)
+.model PUP d_pullup
+.model LATCH d_srlatch(ic=0 sr_delay=1n enable_delay=1n rise_delay=1n fall_delay=1n)
+.model TOGGLE d_dff(ic=0 clk_delay=10n rise_delay=10n fall_delay=10n)
+.model DAC dac_bridge(out_low=0 out_high=1 out_undef=0 t_rise=20n t_fall=20n)
+.ENDS TL494
+`},
+        SG3525A: {
+            pins: 'INV,NI,SYNC,OSC,CT,RT,DISCH,SS,COMP,SHDN,OUTA,GND,VC,OUTB,VIN,VREF',
+            open: 'SYNC OSC SS COMP SHDN OUTA OUTB VREF',
+            text: `
+* SG3525A for filter_ngspice, 2026. Translated from an LTspice model of unknown origin to ngspice: its logic gates are XSPICE
+* parts, its switches and ideal diodes are B sources. New: the ground is the pin GND, and outputs have 50 pF.
+.SUBCKT SG3525A INV NI SYN OSC CT RT DCH SS CMP SHD OUA GND VC OUB VIN VRF
+* Reference: 5.1 V, 80 mA at most. Supply current.
+IREF GND VRF 80m
+RREF VRF GND 170
+BREF VRF GND I=max(0,V(VRF,GND)-5.075)
+BSUP VIN GND I=pwl(max(V(VIN,GND),0),0,0,3,3.8m,7,19m,8,20m,40,24.1m)
+BZVC VC GND I=max(0,(V(VC,GND)-40)*10)
+* Undervoltage lockout and shutdown.
+BUV UV GND V=2.775-2.325*tanh((V(VIN,GND)-7.25)*20)
+RUV UV SDN 60k
+RSD SHD SDN 5k
+BSD SDN GND I=max(0,(V(SDN,GND)-1.2)/10)
+QSS SS SDN QE QN
+RQE QE GND 5k
+BSS GND SS I=min(50u,(5.1-V(SS,GND))/500)
+RSS SS GND 100meg
+* Error amplifier.
+RIN1 INV GND 1meg
+RIN2 NI GND 1meg
+RIN3 INV INX 1k
+CIN NI INX 40p
+BEA GND EA I=min(max(V(NI,INX)/700,-100u),100u)
+REA EA GND 4meg
+CEA EA GND 100p
+RCMP EA CMP 30
+BCL EA GND I=max(0,V(EA,GND)-5.8)+min(0,V(EA,GND)-0.2)
+* Oscillator: the current of RT charges CT from 0.9 V to 3.2 V, then DCH discharges it.
+VRT RT GND 3.64
+* It starts at time 0, because an oscillator has no operating point.
+BCT GND CT I=time>0 ? min(max(0,-I(VRT)),(5.1-V(CT,GND))/100) : 0
+RCT CT GND 100meg
+RSYN SYN GND 2k
+BDCH DCH GND I=min(max(V(CKA)-2.05,0),1)*min(max((V(DCH,GND)-0.3)/50,0),50m)
+BOSC OSX GND V=max(0,V(CKA)-1.6)
+ROSC OSC OSX 250
+* The comparisons, as digital signals.
+BHI AHI 0 V=V(CT,GND)-3.2
+BLO ALO 0 V=0.9-V(CT,GND)
+BSY ASY 0 V=V(SYN,GND)-2
+BPW APW 0 V=V(CT,GND)-min(V(EA,GND),V(SS,GND))
+BSH ASH 0 V=V(SDN,GND)-0.634
+* These switches do nothing, but ngspice makes its steps small near the threshold of a switch.
+IW W 0 0
+RW W 0 1k
+SW1 W 0 AHI 0 SWT
+SW2 W 0 ALO 0 SWT
+SW3 W 0 APW 0 SWT
+.model SWT SW(RON=1k ROFF=2k VT=0 VH=0)
+AIN [AHI ALO ASY APW ASH] [DHI DLO DSY DPW DSH] ADC
+* The clock is high while CT is discharged.
+AORS [DHI DSY] DSX ORG
+ANLO DLO DLN INV1
+ANDS [DSX DLN] DS ANDG
+APU DONE PUP
+ALCK DS DLO DONE NULL NULL CK NULL LATCH
+ACKB CK CKD CKBUF
+* The pulse ends when CT passes the error voltage; the latch waits for the next clock.
+AORP [DPW DSH] DPX ORG
+ANCK CKD CKN INV1
+ANDP [DPX CKN] DPS ANDG
+ALPW DPS CKD DONE NULL NULL PWM NULL LATCH
+AFF FN CKD NULL NULL FQ FN TOGGLE
+AORA [PWM DSH CKD FQ] LA ORG
+AORB [PWM DSH CKD FN] LB ORG
+AINA LA HA INV1
+AINB LB HB INV1
+ADO1 [CK] [CKA] DACCK
+ADO2 [HA LA HB LB] [GHA GLA GHB GLB] DACG
+RCKA CKA 0 1k
+* Outputs: totem poles.
+BOHA VC OUA I=exp(-11.08*(1-min(max((V(GHA)-0.7)/4.2,0),1)))*min(max((V(VC,OUA)-1.1)/2.7,0),0.6)
+BOLA OUA GND I=exp(-11.08*(1-min(max((V(GLA)-0.7)/4.2,0),1)))*
++ pwl(V(OUA,GND),-1,-1,0,0,0.1875,29.3m,1.75,98.4m,2.045,299.5m,4.045,908m)
+BOHB VC OUB I=exp(-11.08*(1-min(max((V(GHB)-0.7)/4.2,0),1)))*min(max((V(VC,OUB)-1.1)/2.7,0),0.6)
+BOLB OUB GND I=exp(-11.08*(1-min(max((V(GLB)-0.7)/4.2,0),1)))*
++ pwl(V(OUB,GND),-1,-1,0,0,0.1875,29.3m,1.75,98.4m,2.045,299.5m,4.045,908m)
+COUA OUA GND 50p
+COUB OUB GND 50p
+ROUA OUA GND 175k
+ROUB OUB GND 175k
+.model QN NPN
+.model ADC adc_bridge(in_low=0 in_high=0 rise_delay=1n fall_delay=1n)
+.model ORG d_or(rise_delay=1n fall_delay=1n)
+.model ANDG d_and(rise_delay=1n fall_delay=1n)
+.model INV1 d_inverter(rise_delay=1n fall_delay=1n)
+.model PUP d_pullup
+.model LATCH d_srlatch(ic=0 sr_delay=1n enable_delay=1n rise_delay=1n fall_delay=1n)
+.model CKBUF d_buffer(rise_delay=75n fall_delay=125n)
+.model TOGGLE d_dff(ic=0 clk_delay=10n rise_delay=1n fall_delay=1n)
+.model DACCK dac_bridge(out_low=0 out_high=5.1 out_undef=0 t_rise=150n t_fall=250n)
+.model DACG dac_bridge(out_low=0 out_high=5.1 out_undef=0 t_rise=400n t_fall=400n)
+.ENDS SG3525A
+`},
+    };
+
+    /**
+     * The PWM controller that a value names.
+     *
+     * @param {String} value TL494, for example
+     * @returns {Object|null} {whole, pins, lines}
+     */
+    const findController = (value) => {
+        const name = String(value).trim().toUpperCase();
+        if (!Object.prototype.hasOwnProperty.call(CONTROLLERS, name)) {
+            return null;
+        }
+        const {pins, open, text} = CONTROLLERS[name];
+        // Pins 1 to 8 go down on the left, and 9 to 16 up on the right.
+        return {whole: name, lines: text.trim().split('\n'), pins: pins.split(',').map((pin, i) => ({number: i + 1, name: pin,
+            x: i < 8 ? -5 : 5, y: i < 8 ? i - 4 : 11 - i, optional: open.split(' ').includes(pin), input: true, kind: 'analog'}))};
+    };
+
     /**
      * The timer that a value names.
      *
      * @param {String} value UA555
-     * @returns {Object|null} {timer, pins, lines}
+     * @returns {Object|null} {whole, pins, lines}
      */
     const findTimer = (value) => (String(value).trim().toUpperCase() === TIMER.name ?
-        {timer: TIMER.name, pins: TIMER.pins, lines: TIMER.text.trim().split('\n')} : null);
+        {whole: TIMER.name, pins: TIMER.pins, lines: TIMER.text.trim().split('\n')} : null);
 
-    return {NAMES: Object.keys(OPAMPS), find, findTimer};
+    return {NAMES: Object.keys(OPAMPS), find, findTimer, findController, CONTROLLERS: Object.keys(CONTROLLERS)};
 });
