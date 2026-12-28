@@ -298,3 +298,17 @@ part LABEL - 37 7 0 c2
     assert.ok(found[0] > 6 && found[0] < 10, String(found[0]));
     assert.ok(found[1] > found[0] + 1 && found[1] < 12, String(found[1]));
 });
+
+test('circuits with real JFETs are graded, also after a change to another one', async() => {
+    const drawing = `part NJF J1 20 11 0 J201
+part V V1 28 11 0 15
+part GND - 28 13 0
+wire 21 9 28 9 h
+part GND - 18 11 0
+part GND - 21 13 0
+.op`;
+    const measured = {signal: 'i(v1)', analysis: '.op'};
+    const [first, second] = await values(drawing, [check(measured), check({...measured, change: 'J1=2N3819'})]);
+    near(first, -4.25e-3, 5e-5);
+    near(second, -12.03e-3, 1e-4);
+});
