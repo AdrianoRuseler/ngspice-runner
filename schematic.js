@@ -28,7 +28,8 @@
  * @copyright  2026 Adriano Ruseler
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps'], function(Logic, Devices, Opamps) {
+define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps',
+    'filter_ngspice/models'], function(Logic, Devices, Opamps, Models) {
     const WIDTH = 40;
     const HEIGHT = 22;
 
@@ -108,12 +109,12 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
     // Types without a number of their own: a MOSFET is described only by its model values.
     const onlyModel = (type) => type === 'NMOS' || type === 'PMOS' || type in Devices.MODELS;
 
-    // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model. The name of a real transistor stands for
-    // its model values.
+    // The two halves of a value: "200 | VAF=100". The value of a MOSFET is only its model. The name of a real part stands for
+    // its values.
     const split = (part) => {
-        const real = Devices.findReal(part.type, part.value);
+        const real = Models.find(part.type, part.value);
         if (real) {
-            return {value: '', model: real.text};
+            return {value: real.value, model: real.text};
         }
         const [value, ...model] = part.value.split('|');
         return onlyModel(part.type) ? {value: '', model: part.value.replace('|', ' ').trim()} :
@@ -601,6 +602,12 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
                     Object.assign({}, Devices.VALUES[p.type], own)));
                 return;
             }
+            const known = Models.find(p.type, p.value);
+            if (known && known.lines) {
+                models[known.model] = known.lines;
+                lines.push(`X${p.name} ${(known.order || Object.keys(n)).map((i) => n[i]).join(' ')} ${known.model}`);
+                return;
+            }
             const opamp = realOpamp(p);
             if (opamp) {
                 models[opamp.name] = opamp.lines;
@@ -663,8 +670,7 @@ define(['filter_ngspice/logic', 'filter_ngspice/devices', 'filter_ngspice/opamps
                 const edge = (width * 1.2).toPrecision(3);
                 const edges = mos && level === 8 && width ? ` PD=${edge} PS=${edge}` : '';
                 const shared = {D: 'DSILICON', LED: 'DLED'}[p.type];
-                const real = Devices.findReal(p.type, p.value);
-                const name = real && real.name || (shared && !modelText ? shared : `${p.type}_${p.name}`);
+                const name = known && known.model || (shared && !modelText ? shared : `${p.type}_${p.name}`);
                 models[name] = [`.model ${name} ${modelLine(p, model, extra)}`];
                 const bulk = p.type === 'NMOS' || p.type === 'PMOS' ? ' ' + n[2] : '';
                 // SOI3 ends ngspice without all of its six pins. Its fourth pin is the back gate, then come body and heat.

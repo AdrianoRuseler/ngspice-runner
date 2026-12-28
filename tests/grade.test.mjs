@@ -312,3 +312,21 @@ part GND - 21 13 0
     near(first, -4.25e-3, 5e-5);
     near(second, -12.03e-3, 1e-4);
 });
+
+test('circuits with real diodes and transistors are graded, also after a change to another one', async() => {
+    const measured = {signal: 'v(a)', analysis: '.op'};
+    const diode = `part I I1 12 11 0 100m
+part GND - 12 13 0
+part LABEL - 12 9 0 a
+wire 12 9 20 9 h
+part D D1 20 11 1 1N4007
+part GND - 20 13 0
+.op`;
+    const [first, second, own] = await values(diode, [check(measured), check({...measured, change: 'D1=1N5819'}),
+        check({...measured, change: 'D1=| IS=1p'})]);
+    near(Math.abs(first), 0.791, 2e-3);
+    near(Math.abs(second), 0.559, 2e-3);
+    near(Math.abs(own), 0.655, 5e-2);
+    const mosfet = diode.replace('part D D1 20 11 1 1N4007', 'part NMOS M1 19 11 0 2N7002\npart V V2 14 16 0 10\npart GND - 14 18 0\nwire 14 14 14 11 v\nwire 14 11 17 11 h');
+    near(Math.abs((await values(mosfet, [check(measured)]))[0]), 0.215, 1e-2);
+});

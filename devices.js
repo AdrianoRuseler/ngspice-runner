@@ -151,44 +151,6 @@ define([], function() {
         return [own, String(levelOf(model))].find((k) => list.includes(k)) || '';
     };
 
-    // Real transistors, chosen by their name: [names, what they are like at VDS = 15 V, model values]. From JFET.LIB of Spectrum
-    // Software (Bill Steele). That library has one model for each process, so transistors of one process are equal here.
-    const REAL = {
-        NJF: [
-            ['2N5457 2N5458 2N5459', 'IDSS 11.9 mA, VGS(off) \u22122.7 V',
-                'VTO=-2.713168 BETA=28.519268m LAMBDA=10m IS=10f RS=177.127857 CGD=4.191359p CGS=5.347658p PB=967.073084m ' +
-                    'KF=0.01401f AF=500.127534m'],
-            ['J201 J202', 'IDSS 4.3 mA, VGS(off) \u22122.3 V',
-                'VTO=-2.342435 BETA=2.953635m LAMBDA=9.999999m IS=10f RS=286.385332 CGD=2.783703p CGS=3.164213p ' +
-                    'PB=1.937899 KF=4.997636E-019 AF=500.524773m'],
-            ['MPF102 2N3819 BF244A BF244B BF244C BF245A BF245B BF245C 2N5486', 'IDSS 12 mA, VGS(off) \u22123.1 V',
-                'VTO=-3.061588 BETA=286.155879m LAMBDA=20m IS=10f RS=239.291052 CGD=1.542479p CGS=2.567003p PB=1.49 ' +
-                    'KF=7.905907f AF=499.953m'],
-            ['2N5484 2N5485', 'IDSS 5.5 mA, VGS(off) \u22121.8 V',
-                'VTO=-1.760992 BETA=6.596618m LAMBDA=20m IS=10f RS=173.517062 CGD=1.542479p CGS=2.567003p PB=1.49 ' +
-                    'KF=8.819013E-018 AF=499.150595m'],
-            ['J111 J112 J113', 'IDSS 39 mA, VGS(off) \u22122.8 V',
-                'VTO=-2.81041 BETA=4.644731m LAMBDA=10m IS=10f RS=2.483091 CGD=5.321821p CGS=9.310367p PB=2.449314 ' +
-                    'KF=1.462538E-018 AF=499.910353m'],
-            ['J309 J310', 'IDSS 39 mA, VGS(off) \u22123.9 V',
-                'VTO=-3.942262 BETA=1.747581m LAMBDA=29.999998m IS=10f RS=17.536109m CGD=7.530502p CGS=7.795544p ' +
-                    'PB=777.7421m KF=1.413534E-018 AF=500.014338m'],
-        ],
-        PJF: [
-            ['2N3820 2N5460 2N5461 2N5462', 'IDSS 5.9 mA, VGS(off) 3.2 V',
-                'VTO=-3.180721 BETA=149.406917m LAMBDA=37.5m IS=10f RS=509.288793 CGD=3.633806p CGS=8.193691p PB=4.447909 ' +
-                    'KF=231.313289f AF=500.449309m'],
-            ['J174 J175 J176 J177', 'IDSS 19 mA, VGS(off) 5 V',
-                'VTO=-5.038864 BETA=305.170017u LAMBDA=100m IS=10f RS=278.933741m CGD=24.919028p CGS=11.580672p ' +
-                    'PB=636.46948m KF=2.799219E-018 AF=499.862781m'],
-        ],
-    };
-
-    // The real transistors of a type, as [{name, about, text}].
-    const realParts = (type) => [].concat(...(REAL[type] || []).map(([names, about, text]) =>
-        names.split(' ').map((name) => ({name, about, text})))).sort((a, b) => (a.name < b.name ? -1 : 1));
-    const findReal = (type, value) => realParts(type).find((p) => p.name === String(value).trim().toUpperCase()) || null;
-
     const NUMBER = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?[a-z]*';
     const ARRAY = `\\[\\s*${NUMBER}(?:\\s+${NUMBER})*\\s*\\]`;
     const PAIR = new RegExp(`^\\s*([a-z]\\w*)\\s*=\\s*(${NUMBER}(?:\\.\\d+)?|true|false|${ARRAY})(?=\\s|$)`, 'i');
@@ -361,6 +323,5 @@ define([], function() {
         })[type]();
     };
 
-    return {TYPES, VALUES, MODELS, BLOCKS, realParts, findReal, levels, levelOf, levelKey, readPairs, writePairs, find, blockLines,
-        partLines};
+    return {TYPES, VALUES, MODELS, BLOCKS, levels, levelOf, levelKey, readPairs, writePairs, find, blockLines, partLines};
 });
