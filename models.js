@@ -18,7 +18,8 @@
  *
  * The texts ZETEX and DIODES are not part of the plugin's own code. They are models of Diodes Incorporated, whose notices stand at
  * their beginning and have the terms. The values are unchanged; rulers, empty lines and further copies of the notice are left out.
- * The JFETs are from JFET.LIB of Spectrum Software (Bill Steele).
+ * The JFETs are from JFET.LIB of Spectrum Software (Bill Steele). The LEDs and Zener diodes (GENERAL) are typical values from two
+ * lists without an author, LED_USO_GERAL.LIB and ZENER_USO_GERAL.LIB, and not from the manufacturers.
  *
  * @module     filter_ngspice/models
  * @copyright  2026 Adriano Ruseler
@@ -559,9 +560,48 @@ L1 1 11 5E-9
 + VJE=0.73 RC=.2 RE=200m VAF=5 IKF=70m XTB=1.3 NK=.7)
 `;
 
+    const GENERAL = `
+.MODEL LED_RED D(IS=93.2p RS=42m N=3.73 BV=4 IBV=10u CJO=2.97p VJ=.75 M=.333 TT=4.32u)
+.MODEL LED_YELLOW D(IS=1.0e-20 RS=3.5 N=2.2 BV=5 IBV=10u CJO=10p VJ=.75 M=.333)
+.MODEL LED_GREEN D(IS=1.0e-22 RS=4.0 N=2.0 BV=5 IBV=10u CJO=12p VJ=.75 M=.333)
+.MODEL LED_GREEN_HB D(IS=1.0e-24 RS=3.5 N=2.8 BV=5 IBV=10u CJO=15p VJ=.75 M=.333)
+.MODEL LED_BLUE D(IS=1.0e-24 RS=3.0 N=2.9 BV=5 IBV=10u CJO=15p VJ=.75 M=.333)
+.MODEL LED_WHITE D(IS=1.0e-25 RS=3.2 N=2.9 BV=5 IBV=10u CJO=18p VJ=.75 M=.333)
+.MODEL LED_IR D(IS=1.0e-18 RS=1.5 N=1.5 BV=5 IBV=10u CJO=15p VJ=.75 M=.333)
+.MODEL LED_WHITE_1W D(IS=1.0e-25 RS=0.8 N=2.8 BV=5 IBV=10u CJO=40p VJ=.75 M=.333)
+.MODEL 1N4728A D(IS=1.0e-14 N=1.0 RS=0.5 CJO=450p BV=3.3 IBV=76m)
+.MODEL 1N4733A D(IS=1.0e-14 N=1.0 RS=0.5 CJO=350p BV=5.1 IBV=49m)
+.MODEL 1N4735A D(IS=1.0e-14 N=1.0 RS=0.5 CJO=280p BV=6.2 IBV=41m)
+.MODEL 1N4739A D(IS=1.0e-14 N=1.0 RS=0.6 CJO=200p BV=9.1 IBV=28m)
+.MODEL 1N4740A D(IS=1.0e-14 N=1.0 RS=0.6 CJO=180p BV=10.0 IBV=25m)
+.MODEL 1N4742A D(IS=1.0e-14 N=1.0 RS=0.8 CJO=150p BV=12.0 IBV=21m)
+.MODEL 1N4744A D(IS=1.0e-14 N=1.0 RS=1.0 CJO=120p BV=15.0 IBV=17m)
+.MODEL 1N4746A D(IS=1.0e-14 N=1.0 RS=1.2 CJO=100p BV=18.0 IBV=14m)
+.MODEL 1N4749A D(IS=1.0e-14 N=1.0 RS=1.8 CJO=80p  BV=24.0 IBV=10.5m)
+.MODEL 1N5226B D(IS=1.0e-14 N=1.0 RS=1.0 CJO=250p BV=3.3 IBV=20m)
+.MODEL 1N5228B D(IS=1.0e-14 N=1.0 RS=1.0 CJO=220p BV=3.9 IBV=20m)
+.MODEL 1N5230B D(IS=1.0e-14 N=1.0 RS=1.0 CJO=200p BV=4.7 IBV=20m)
+.MODEL 1N5231B D(IS=1.0e-14 N=1.0 RS=1.0 CJO=180p BV=5.1 IBV=20m)
+.MODEL 1N5232B D(IS=1.0e-14 N=1.0 RS=1.0 CJO=160p BV=5.6 IBV=20m)
+.MODEL 1N5239B D(IS=1.0e-14 N=1.0 RS=1.2 CJO=110p BV=9.1 IBV=14m)
+.MODEL 1N5242B D(IS=1.0e-14 N=1.0 RS=1.5 CJO=85p  BV=12.0 IBV=10.5m)
+.MODEL 1N5245B D(IS=1.0e-14 N=1.0 RS=2.0 CJO=70p  BV=15.0 IBV=8.5m)
+.MODEL BZX55C3V3 D(IS=1.0e-14 N=1.0 RS=1.2 CJO=250p BV=3.3 IBV=5m)
+.MODEL BZX55C4V7 D(IS=1.0e-14 N=1.0 RS=1.2 CJO=200p BV=4.7 IBV=5m)
+.MODEL BZX55C5V1 D(IS=1.0e-14 N=1.0 RS=1.0 CJO=180p BV=5.1 IBV=5m)
+.MODEL BZX55C6V2 D(IS=1.0e-14 N=1.0 RS=1.0 CJO=150p BV=6.2 IBV=5m)
+.MODEL BZX55C12  D(IS=1.0e-14 N=1.0 RS=1.5 CJO=85p  BV=12.0 IBV=5m)
+.MODEL BZX55C15  D(IS=1.0e-14 N=1.0 RS=2.0 CJO=70p  BV=15.0 IBV=5m)
+.MODEL BZX84C3V3 D(IS=1.0e-14 N=1.0 RS=2.0 CJO=200p BV=3.3 IBV=5m)
+.MODEL BZX84C5V1 D(IS=1.0e-14 N=1.0 RS=1.5 CJO=150p BV=5.1 IBV=5m)
+.MODEL BZX84C12  D(IS=1.0e-14 N=1.0 RS=2.0 CJO=75p  BV=12.0 IBV=5m)
+.MODEL BZX84C15  D(IS=1.0e-14 N=1.0 RS=2.5 CJO=60p  BV=15.0 IBV=5m)
+.MODEL BZX84C24  D(IS=1.0e-14 N=1.0 RS=4.0 CJO=45p  BV=24.0 IBV=5m)
+`;
+
     // The models in these texts: {name: {pairs: 'IS=1n N=2'}} or, for a subcircuit, {name: {lines: [...]}}.
     const written = {};
-    [ZETEX, DIODES].forEach((text) => {
+    [ZETEX, DIODES, GENERAL].forEach((text) => {
         const rest = text.replace(/^\.subckt\s+(\S+)[^]*?^\.ends.*$/gim, (lines, name) => {
             written[name] = {lines: lines.split('\n').filter((l) => !l.startsWith('*'))};
             return '';
@@ -575,7 +615,8 @@ L1 1 11 5E-9
     const grouped = (group, rows) => rows.map((row) => row.concat(group));
     // The parts of a type: [part number, name in the texts above, what it is like, group in the menu]. The numbers for transistors
     // are what the model gives: current gain at 2 V, resistance at 10 mA and 10 V at the gate. In the text 2DB1132R is an NPN
-    // type, but its first line says PNP, and that is what the transistor is.
+    // type, but its first line says PNP, and that is what the transistor is. An LED has the voltage that its model gives at this
+    // current, and a Zener diode the voltage BV of the model at IBV.
     const PARTS = {
         D: [
             ...grouped('Rectifier', [
@@ -644,6 +685,56 @@ L1 1 11 5E-9
                 ['3.0SMCJ22A', '30SMCJ22A', 'VBR 25.3 V'],
                 ['3.0SMCJ28A', '30SMCJ28A', 'VBR 30 V'],
                 ['3.0SMCJ30A', '3_0SMCJ30A', 'VBR 32 V'],
+            ]),
+        ],
+        LED: [
+            ...grouped('LED', [
+                ['LED_RED', 'LED_RED', '1.85 V (20 mA)'],
+                ['LED_YELLOW', 'LED_YELLOW', '2.47 V (20 mA)'],
+                ['LED_GREEN', 'LED_GREEN', '2.50 V (20 mA)'],
+                ['LED_GREEN_HB', 'LED_GREEN_HB', '3.79 V (20 mA)'],
+                ['LED_BLUE', 'LED_BLUE', '3.91 V (20 mA)'],
+                ['LED_WHITE', 'LED_WHITE', '4.09 V (20 mA)'],
+                ['LED_IR', 'LED_IR', '1.49 V (20 mA)'],
+                ['LED_WHITE_1W', 'LED_WHITE_1W', '4.37 V (350 mA)'],
+            ]),
+        ],
+        ZENER: [
+            ...grouped('1N47xxA, 1 W', [
+                ['1N4728A', '1N4728A', '3.3 V (76 mA)'],
+                ['1N4733A', '1N4733A', '5.1 V (49 mA)'],
+                ['1N4735A', '1N4735A', '6.2 V (41 mA)'],
+                ['1N4739A', '1N4739A', '9.1 V (28 mA)'],
+                ['1N4740A', '1N4740A', '10 V (25 mA)'],
+                ['1N4742A', '1N4742A', '12 V (21 mA)'],
+                ['1N4744A', '1N4744A', '15 V (17 mA)'],
+                ['1N4746A', '1N4746A', '18 V (14 mA)'],
+                ['1N4749A', '1N4749A', '24 V (10.5 mA)'],
+            ]),
+            ...grouped('1N52xxB, 0.5 W', [
+                ['1N5226B', '1N5226B', '3.3 V (20 mA)'],
+                ['1N5228B', '1N5228B', '3.9 V (20 mA)'],
+                ['1N5230B', '1N5230B', '4.7 V (20 mA)'],
+                ['1N5231B', '1N5231B', '5.1 V (20 mA)'],
+                ['1N5232B', '1N5232B', '5.6 V (20 mA)'],
+                ['1N5239B', '1N5239B', '9.1 V (14 mA)'],
+                ['1N5242B', '1N5242B', '12 V (10.5 mA)'],
+                ['1N5245B', '1N5245B', '15 V (8.5 mA)'],
+            ]),
+            ...grouped('BZX55C, 0.5 W', [
+                ['BZX55C3V3', 'BZX55C3V3', '3.3 V (5 mA)'],
+                ['BZX55C4V7', 'BZX55C4V7', '4.7 V (5 mA)'],
+                ['BZX55C5V1', 'BZX55C5V1', '5.1 V (5 mA)'],
+                ['BZX55C6V2', 'BZX55C6V2', '6.2 V (5 mA)'],
+                ['BZX55C12', 'BZX55C12', '12 V (5 mA)'],
+                ['BZX55C15', 'BZX55C15', '15 V (5 mA)'],
+            ]),
+            ...grouped('BZX84C, 0.25 W', [
+                ['BZX84C3V3', 'BZX84C3V3', '3.3 V (5 mA)'],
+                ['BZX84C5V1', 'BZX84C5V1', '5.1 V (5 mA)'],
+                ['BZX84C12', 'BZX84C12', '12 V (5 mA)'],
+                ['BZX84C15', 'BZX84C15', '15 V (5 mA)'],
+                ['BZX84C24', 'BZX84C24', '24 V (5 mA)'],
             ]),
         ],
         NPN: [
@@ -728,16 +819,18 @@ L1 1 11 5E-9
     // The nodes of a subcircuit that has the pins of the part in another order.
     const ORDER = {'3.0SMCJ22A': [1, 0]};
 
+    // The model value that is the value of the part on the board: current gain or Zener voltage.
+    const MAIN = {NPN: 'BF', PNP: 'BF', ZENER: 'BV'};
+
     const lists = {};
     Object.keys(PARTS).forEach((type) => {
         lists[type] = PARTS[type].map(([name, model, about, group]) => {
             const {pairs, lines} = written[model];
             const part = {name, about, group: group || 'Transistors', model: lines ? model : name.replace(/\W/g, '_'), value: '',
                 text: pairs || '', lines, order: ORDER[name]};
-            if (type === 'NPN' || type === 'PNP') {
-                // The current gain is the value of these parts.
-                part.text = pairs.replace(/(^| )BF=(\S+) ?/, (all, before, gain) => {
-                    part.value = gain;
+            if (MAIN[type]) {
+                part.text = pairs.replace(new RegExp(`(^| )${MAIN[type]}=(\\S+) ?`), (all, before, value) => {
+                    part.value = value;
                     return before;
                 }).trim();
             }
@@ -752,7 +845,7 @@ L1 1 11 5E-9
     /**
      * The real parts of a type, in the order of the menu.
      *
-     * @param {String} type D, NPN, PNP, NMOS, NJF or PJF
+     * @param {String} type D, LED, ZENER, NPN, PNP, NMOS, NJF or PJF
      * @returns {Array} [{name, about, group, model, value, text, lines, order}]: value and text are the two halves of the part's
      *     value; a subcircuit has lines instead, and order when its nodes are not in the order of the pins
      */

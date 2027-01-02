@@ -330,3 +330,22 @@ part GND - 20 13 0
     const mosfet = diode.replace('part D D1 20 11 1 1N4007', 'part NMOS M1 19 11 0 2N7002\npart V V2 14 16 0 10\npart GND - 14 18 0\nwire 14 14 14 11 v\nwire 14 11 17 11 h');
     near(Math.abs((await values(mosfet, [check(measured)]))[0]), 0.215, 1e-2);
 });
+
+test('circuits with real LEDs and Zener diodes are graded, also after a change to another one', async() => {
+    const drawing = (part) => `part I I1 12 11 0 20m
+part GND - 12 13 0
+part LABEL - 12 9 0 a
+wire 12 9 20 9 h
+part ${part}
+part GND - 20 13 0
+.op`;
+    const measured = {signal: 'v(a)', analysis: '.op'};
+    const [red, blue] = await values(drawing('LED D1 20 11 1 LED_RED'), [check(measured), check({...measured, change: 'D1=LED_BLUE'})]);
+    near(Math.abs(red), 1.852, 5e-3);
+    near(Math.abs(blue), 3.912, 5e-3);
+    const [five, twelve, own] = await values(drawing('ZENER D1 20 11 3 BZX55C5V1'),
+        [check(measured), check({...measured, change: 'D1=BZX55C12'}), check({...measured, change: 'D1=8.2'})]);
+    near(Math.abs(five), 5.16, 5e-2);
+    near(Math.abs(twelve), 12.07, 5e-2);
+    near(Math.abs(own), 8.26, 5e-2);
+});
